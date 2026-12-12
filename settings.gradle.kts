@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "FluidSpotifyOverlay"
+rootProject.name = "PulseCapsule"
 include(":app")

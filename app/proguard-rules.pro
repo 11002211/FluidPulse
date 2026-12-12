@@ -1,1 +1,1 @@
--keep class com.fluidoverlay.spotify.** { *; }
+-keep class com.pulsecapsule.oppo.** { *; }

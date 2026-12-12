@@ -1,11 +1,11 @@
 <resources>
-    <style name="Theme.FluidSpotifyOverlay" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.PulseCapsule" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">#1DB954</item>
         <item name="colorPrimaryVariant">#158A3E</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">#00E5FF</item>
         <item name="android:statusBarColor">#0A0C12</item>
-        <item name="android:navigationBarColor">#0A0C12</item>
+        <item name="android:navigationBarColor">#0F131D</item>
         <item name="android:windowBackground">#0A0C12</item>
     </style>
 </resources>

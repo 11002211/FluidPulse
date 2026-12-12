@@ -1,6 +1,4 @@
 <resources>
-    <string name="app_name">FluidPulse Spotify</string>
-    <string name="notif_channel_name">Sıvı Overlay Servisi</string>
-    <string name="notif_title">FluidPulse Aktif</string>
-    <string name="notif_text">Spotify müziğine göre akışkan tepki veriyor</string>
+    <string name="app_name">PulseCapsule</string>
+    <string name="notif_channel_name">Dinamik Kapsül Servisi</string>
 </resources>
