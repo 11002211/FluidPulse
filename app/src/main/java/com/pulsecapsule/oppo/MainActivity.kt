@@ -412,8 +412,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         fun step(delayMs: Long, label: String, block: () -> Unit) {
             mainHandler.postDelayed({
                 if (!showcaseRunning) return@postDelayed
-                tvShowcaseStatus.text = "$diagHeader
-▶ Test: $label"
+                tvShowcaseStatus.text = "$diagHeader\n▶ Test: $label"
                 block()
             }, delayMs)
         }
@@ -472,8 +471,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsuleStateBus.requestCollapse()
             CapsuleStateBus.isPlaying = false
             showcaseRunning = false
-            tvShowcaseStatus.text = "$diagHeader
-✅ Tüm görsel test turu tamamlandı!"
+            tvShowcaseStatus.text = "$diagHeader\n✅ Tüm görsel test turu tamamlandı!"
         }
     }
 
