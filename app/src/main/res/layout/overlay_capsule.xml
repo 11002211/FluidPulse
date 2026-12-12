@@ -7,7 +7,6 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
-    <!-- 1. GÖRÜNMEZ (ŞEFFAF) DOKUNMA ALANI -->
     <FrameLayout
         android:id="@+id/layoutDot"
         android:layout_width="48dp"
@@ -15,7 +14,6 @@
         android:background="@drawable/bg_capsule_dot_invisible"
         android:visibility="visible" />
 
-    <!-- 2. MİNİ / DİKDÖRTGEN KAPSÜL (Multi-Color Kenar Işığı + Alt İlerleme Çubuğu) -->
     <LinearLayout
         android:id="@+id/layoutMini"
         android:layout_width="wrap_content"
@@ -74,7 +72,6 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Hareketli Mini Ekolayzır -->
             <LinearLayout
                 android:id="@+id/layoutMiniEq"
                 android:layout_width="wrap_content"
@@ -131,7 +128,6 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- 3. GENİŞLETİLMİŞ KAPSÜL -->
     <LinearLayout
         android:id="@+id/layoutExpanded"
         android:layout_width="322dp"
@@ -194,7 +190,6 @@
                 android:src="@drawable/ic_vec_close" />
         </LinearLayout>
 
-        <!-- Şarkı İlerleme Çubuğu -->
         <LinearLayout
             android:id="@+id/layoutExpMusicProgress"
             android:layout_width="match_parent"

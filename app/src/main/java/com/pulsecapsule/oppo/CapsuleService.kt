@@ -1,7 +1,5 @@
 package com.pulsecapsule.oppo
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -42,7 +40,6 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -224,6 +221,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         db = BatteryLogDb(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         setupCapsuleView()
+        LocalLanSync.startServer(this, db)
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
@@ -636,7 +634,6 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             .start()
     }
 
-    // Belirgin 2 Aşamalı Şarkı / Aktivite Geçiş Animasyonu
     private fun animateTrackMorphTransition() {
         scheduleAutoCollapse()
         layoutMini.animate().cancel()
@@ -918,7 +915,6 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 imgExpArt.setImageResource(R.drawable.ic_vec_play)
             }
 
-            // Şarkı İlerleme Çubuğu
             val dur = CapsuleStateBus.trackDurationMs
             if (dur > 0L && CapsuleStateBus.trackTitle.isNotEmpty()) {
                 layoutExpMusicProgress.visibility = View.VISIBLE
@@ -933,7 +929,6 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 layoutExpMusicProgress.visibility = View.GONE
             }
 
-            // Canlı Pil & Watt Bilgisi
             val latest = db.getRecentEvents(1).firstOrNull()
             val pct = if (lastLoggedLevel >= 0) lastLoggedLevel else (latest?.level ?: 0)
             val tempC = String.format("%.1f", (latest?.tempTenths ?: 0) / 10f)
@@ -1114,6 +1109,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        LocalLanSync.stopServer()
         CapsulePrefs.prefs(this).edit().putBoolean(CapsulePrefs.KEY_RUNNING, false).apply()
         CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(this)
         CapsuleStateBus.onStateChanged = null

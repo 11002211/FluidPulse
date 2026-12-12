@@ -27,7 +27,17 @@ data class ChargeSessionRow(
     val avgWattTenths: Int
 )
 
-class BatteryLogDb(context: Context) : SQLiteOpenHelper(context, "pulsecapsule_stats.db", null, 2) {
+data class RemoteDeviceSummary(
+    val deviceName: String,
+    val lastSyncTs: Long,
+    val level: Int,
+    val isCharging: Boolean,
+    val tempTenths: Int,
+    val voltageMv: Int,
+    val currentMa: Int
+)
+
+class BatteryLogDb(context: Context) : SQLiteOpenHelper(context, "pulsecapsule_stats.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -59,14 +69,46 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context, "pulsecapsule_s
             )
             """.trimIndent()
         )
+
+        createRemoteTables(db)
+    }
+
+    private fun createRemoteTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS remote_summary (
+                id INTEGER PRIMARY KEY,
+                device_name TEXT NOT NULL,
+                last_sync_ts INTEGER NOT NULL,
+                level INTEGER NOT NULL,
+                is_charging INTEGER NOT NULL,
+                temp_tenths INTEGER NOT NULL,
+                voltage_mv INTEGER NOT NULL,
+                current_ma INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS remote_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts INTEGER NOT NULL,
+                level INTEGER NOT NULL,
+                is_charging INTEGER NOT NULL,
+                temp_tenths INTEGER NOT NULL,
+                voltage_mv INTEGER NOT NULL,
+                current_ma INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            try {
-                db.execSQL("ALTER TABLE charge_sessions ADD COLUMN avg_watt_tenths INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {
-            }
+            try { db.execSQL("ALTER TABLE charge_sessions ADD COLUMN avg_watt_tenths INTEGER NOT NULL DEFAULT 0") } catch (_: Exception) {}
+        }
+        if (oldVersion < 3) {
+            createRemoteTables(db)
         }
     }
 
@@ -101,6 +143,81 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context, "pulsecapsule_s
             put("avg_watt_tenths", avgWattTenths)
         }
         writableDatabase.insert("charge_sessions", null, cv)
+    }
+
+    fun saveRemoteSnapshot(summary: RemoteDeviceSummary, events: List<BatteryEventRow>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("remote_summary", null, null)
+            val cv = ContentValues().apply {
+                put("id", 1)
+                put("device_name", summary.deviceName)
+                put("last_sync_ts", summary.lastSyncTs)
+                put("level", summary.level)
+                put("is_charging", if (summary.isCharging) 1 else 0)
+                put("temp_tenths", summary.tempTenths)
+                put("voltage_mv", summary.voltageMv)
+                put("current_ma", summary.currentMa)
+            }
+            db.insert("remote_summary", null, cv)
+
+            db.delete("remote_events", null, null)
+            for (e in events) {
+                val ecv = ContentValues().apply {
+                    put("ts", e.timestamp)
+                    put("level", e.level)
+                    put("is_charging", if (e.isCharging) 1 else 0)
+                    put("temp_tenths", e.tempTenths)
+                    put("voltage_mv", e.voltageMv)
+                    put("current_ma", e.currentMa)
+                }
+                db.insert("remote_events", null, ecv)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getRemoteSummary(): RemoteDeviceSummary? {
+        readableDatabase.rawQuery(
+            "SELECT device_name, last_sync_ts, level, is_charging, temp_tenths, voltage_mv, current_ma FROM remote_summary LIMIT 1",
+            null
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            return RemoteDeviceSummary(
+                deviceName = c.getString(0),
+                lastSyncTs = c.getLong(1),
+                level = c.getInt(2),
+                isCharging = c.getInt(3) == 1,
+                tempTenths = c.getInt(4),
+                voltageMv = c.getInt(5),
+                currentMa = c.getInt(6)
+            )
+        }
+    }
+
+    fun getRemoteEvents(limit: Int = 120): List<BatteryEventRow> {
+        val list = mutableListOf<BatteryEventRow>()
+        readableDatabase.rawQuery(
+            "SELECT ts, level, is_charging, temp_tenths, voltage_mv, current_ma FROM remote_events ORDER BY ts DESC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    BatteryEventRow(
+                        timestamp = c.getLong(0),
+                        level = c.getInt(1),
+                        isCharging = c.getInt(2) == 1,
+                        tempTenths = c.getInt(3),
+                        voltageMv = c.getInt(4),
+                        currentMa = c.getInt(5)
+                    )
+                )
+            }
+        }
+        return list
     }
 
     fun clearAllStats() {

@@ -46,7 +46,6 @@ class CapsuleNotificationListener : NotificationListenerService() {
         val notif = sbn.notification ?: return
         val extras = notif.extras ?: return
 
-        // 1. Gelen Arama / Aktif Görüşme
         if (notif.category == Notification.CATEGORY_CALL || pkg.contains("incallui") || pkg.contains("dialer")) {
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "Arama"
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
@@ -56,7 +55,6 @@ class CapsuleNotificationListener : NotificationListenerService() {
             return
         }
 
-        // 2. İndirme İlerleme Çubuğu (Chrome, Play Store, Telegram vb.)
         val pMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val pCur = extras.getInt(Notification.EXTRA_PROGRESS, -1)
         if (pMax > 0 && pCur in 0..pMax) {
@@ -71,7 +69,6 @@ class CapsuleNotificationListener : NotificationListenerService() {
 
         if (sbn.isOngoing) return
 
-        // 3. Normal / VIP Mesaj Bildirimi + Gerçek Uygulama İkonu
         if (CapsulePrefs.isShowNotifs(this)) {
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""

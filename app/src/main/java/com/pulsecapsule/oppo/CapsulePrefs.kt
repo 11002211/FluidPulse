@@ -13,6 +13,7 @@ object CapsulePrefs {
     const val KEY_GLASS_STYLE = "glass_style"
     const val KEY_VOLUME_CAPSULE = "volume_capsule"
     const val KEY_NET_SPEED = "net_speed"
+    const val KEY_LAN_SYNC = "lan_sync_enabled"
     const val KEY_AUTO_HIDE_SEC = "auto_hide_sec"
     const val KEY_ANIM_SPEED = "anim_speed"
     const val KEY_GLOW_LEVEL = "glow_level"
@@ -43,6 +44,9 @@ object CapsulePrefs {
 
     fun isNetSpeed(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_NET_SPEED, true)
     fun setNetSpeed(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_NET_SPEED, v).apply()
+
+    fun isLanSyncEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LAN_SYNC, true)
+    fun setLanSyncEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_SYNC, v).apply()
 
     fun getAutoHideSec(ctx: Context): Int = prefs(ctx).getInt(KEY_AUTO_HIDE_SEC, 5)
     fun setAutoHideSec(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_AUTO_HIDE_SEC, v).apply()

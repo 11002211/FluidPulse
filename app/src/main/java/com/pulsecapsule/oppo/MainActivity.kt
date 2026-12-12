@@ -40,12 +40,15 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.switchmaterial.SwitchMaterial
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var tabCapsule: View
     private lateinit var tabStats: View
+    private lateinit var tabDevices: View
     private lateinit var tabSensors: View
     private lateinit var tabSettings: View
 
@@ -55,6 +58,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var tvShowcaseStatus: TextView
     private lateinit var db: BatteryLogDb
     private lateinit var statsAdapter: BatteryRowAdapter
+    private lateinit var remoteAdapter: BatteryRowAdapter
 
     private var sensorManager: SensorManager? = null
     private var sensorsActive = false
@@ -87,6 +91,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         tabCapsule = findViewById(R.id.tabCapsule)
         tabStats = findViewById(R.id.tabStats)
+        tabDevices = findViewById(R.id.tabDevices)
         tabSensors = findViewById(R.id.tabSensors)
         tabSettings = findViewById(R.id.tabSettings)
         btnToggleCapsule = findViewById(R.id.btnToggleCapsule)
@@ -97,6 +102,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         setupTabs()
         setupCapsuleTab()
         setupStatsTab()
+        setupDevicesTab()
         setupSettingsTab()
     }
 
@@ -107,6 +113,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             advancePermissionWizardOnResume()
         }
         if (tabStats.visibility == View.VISIBLE) refreshStatsTable()
+        if (tabDevices.visibility == View.VISIBLE) refreshDevicesTab()
         if (tabSensors.visibility == View.VISIBLE) startSensors()
     }
 
@@ -119,6 +126,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val navs = listOf<View>(
             findViewById(R.id.navTabCapsule),
             findViewById(R.id.navTabStats),
+            findViewById(R.id.navTabDevices),
             findViewById(R.id.navTabSensors),
             findViewById(R.id.navTabSettings)
         )
@@ -126,21 +134,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             findViewById(R.id.navLabel1),
             findViewById(R.id.navLabel2),
             findViewById(R.id.navLabel3),
-            findViewById(R.id.navLabel4)
+            findViewById(R.id.navLabel4),
+            findViewById(R.id.navLabel5)
         )
         val icons = listOf<ImageView>(
             findViewById(R.id.navIcon1),
             findViewById(R.id.navIcon2),
             findViewById(R.id.navIcon3),
-            findViewById(R.id.navIcon4)
+            findViewById(R.id.navIcon4),
+            findViewById(R.id.navIcon5)
         )
         val inds = listOf<View>(
             findViewById(R.id.navInd1),
             findViewById(R.id.navInd2),
             findViewById(R.id.navInd3),
-            findViewById(R.id.navInd4)
+            findViewById(R.id.navInd4),
+            findViewById(R.id.navInd5)
         )
-        val pages = listOf(tabCapsule, tabStats, tabSensors, tabSettings)
+        val pages = listOf(tabCapsule, tabStats, tabDevices, tabSensors, tabSettings)
 
         fun selectTab(idx: Int) {
             val active = 0xFF22C55E.toInt()
@@ -160,8 +171,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 inds[i].visibility = if (i == idx) View.VISIBLE else View.INVISIBLE
             }
             if (idx == 1) refreshStatsTable()
-            if (idx == 2) startSensors() else stopSensors()
-            if (idx == 3) refreshButtonAndPerms()
+            if (idx == 2) refreshDevicesTab()
+            if (idx == 3) startSensors() else stopSensors()
+            if (idx == 4) refreshButtonAndPerms()
         }
 
         navs.forEachIndexed { idx, v -> v.setOnClickListener { selectTab(idx) } }
@@ -318,7 +330,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val seekW = findViewById<SeekBar>(R.id.seekCapWidth)
         val tvW = findViewById<TextView>(R.id.tvCapWidth)
 
-        seekX.progress = CapsulePrefs.getPosX(this).coerceIn(0, 600)
+        seekX.progress = CapsulePrefs.getPosX(this).coerceIn(0, 1200)
         tvX.text = "Yatay (X): ${seekX.progress} px"
         seekX.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
@@ -363,7 +375,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val centerX = (resources.displayMetrics.widthPixels / 2) - (CapsulePrefs.getCapWidthDp(this) * resources.displayMetrics.density / 2).toInt()
             CapsulePrefs.setPosX(this, centerX.coerceAtLeast(0))
             CapsulePrefs.setPosY(this, 6)
-            seekX.progress = centerX.coerceIn(0, 600)
+            seekX.progress = centerX.coerceIn(0, 1200)
             seekY.progress = 6
         }
 
@@ -372,6 +384,54 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<Button>(R.id.btnTimerStop).setOnClickListener {
             CapsuleStateBus.timerEndAt = 0L
             CapsuleStateBus.notifyChanged(false)
+        }
+    }
+
+    private fun setupDevicesTab() {
+        val rec = findViewById<RecyclerView>(R.id.recyclerRemoteStats)
+        rec.layoutManager = LinearLayoutManager(this)
+        remoteAdapter = BatteryRowAdapter()
+        rec.adapter = remoteAdapter
+
+        val swLan = findViewById<SwitchMaterial>(R.id.switchLanSync)
+        swLan.isChecked = CapsulePrefs.isLanSyncEnabled(this)
+        swLan.setOnCheckedChangeListener { _, checked -> CapsulePrefs.setLanSyncEnabled(this, checked) }
+
+        findViewById<Button>(R.id.btnSyncDevices).setOnClickListener {
+            val tvStatus = findViewById<TextView>(R.id.tvSyncStatus)
+            tvStatus.text = "Aynı Wi-Fi'da diğer cihaz aranıyor..."
+            LocalLanSync.discoverAndSync(db) { ok, msg ->
+                mainHandler.post {
+                    tvStatus.text = msg
+                    if (ok) refreshDevicesTab()
+                }
+            }
+        }
+    }
+
+    private fun refreshDevicesTab() {
+        findViewById<TextView>(R.id.tvLocalDevName).text = LocalLanSync.deviceDisplayName()
+        val localLatest = db.getRecentEvents(1).firstOrNull()
+        findViewById<TextView>(R.id.tvLocalDevStats).text = if (localLatest != null) {
+            val st = if (localLatest.isCharging) "Şarj" else "Deşarj"
+            "%${localLatest.level} ($st) • ${localLatest.tempTenths / 10f}°C"
+        } else {
+            "Kapsülü başlatın"
+        }
+
+        val remote = db.getRemoteSummary()
+        val tvRemName = findViewById<TextView>(R.id.tvRemoteDevName)
+        val tvRemStats = findViewById<TextView>(R.id.tvRemoteDevStats)
+        if (remote != null) {
+            val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val st = if (remote.isCharging) "Şarj" else "Deşarj"
+            tvRemName.text = remote.deviceName
+            tvRemStats.text = "%${remote.level} ($st) • ${remote.tempTenths / 10f}°C • Son: ${sdf.format(Date(remote.lastSyncTs))}"
+            remoteAdapter.submitList(BatteryRowAdapter.fromEvents(db.getRemoteEvents(120)))
+        } else {
+            tvRemName.text = "Diğer Cihaz"
+            tvRemStats.text = "Henüz eşleşmedi"
+            remoteAdapter.submitList(emptyList())
         }
     }
 
@@ -401,14 +461,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return bmp
     }
 
-    // 30. MADDE: TEK TUŞLA CANLI TEST TURU & DONANIM/İZİN KONTROLÜ
     private fun runFullFeatureShowcase() {
         if (showcaseRunning || !ensureCapsuleRunning()) return
         showcaseRunning = true
 
         val ov = Settings.canDrawOverlays(this)
-        val nl = (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
-        val cam = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val nl = isNotifListenerGranted()
+        val cam = isCameraGranted()
         val diagHeader = "Kontrol: Overlay ${if (ov) "✅" else "❌"} | Bildirim/Spotify ${if (nl) "✅" else "⚠️"} | Fener ${if (cam) "✅" else "İsteğe Bağlı"}"
 
         tvShowcaseStatus.visibility = View.VISIBLE
@@ -421,7 +480,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }, delayMs)
         }
 
-        step(400L, "1/7 • Spotify Şarkı 1 + Çok Renkli Kenar Işığı + Ekolayzır") {
+        step(550L, "1/7 • Spotify Şarkı 1 + Çok Renkli Kenar Işığı + Ekolayzır") {
             CapsuleStateBus.isPlaying = true
             CapsuleStateBus.trackTitle = "Gece Yolculuğu"
             CapsuleStateBus.trackArtist = "Demo Sanatçı"
@@ -432,7 +491,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = false)
         }
 
-        step(3600L, "2/7 • Belirgin Şarkı Değişim Animasyonu (Şarkı 2'ye Morph)") {
+        step(3750L, "2/7 • Belirgin Şarkı Değişim Animasyonu (Şarkı 2'ye Morph)") {
             CapsuleStateBus.trackTitle = "Mavi Ufuklar"
             CapsuleStateBus.trackArtist = "Yeni Albüm"
             CapsuleStateBus.trackPositionMs = 12_000L
@@ -441,14 +500,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = true)
         }
 
-        step(7000L, "3/7 • Canlı İndirme İlerleme Çubuğu (%68)") {
+        step(7150L, "3/7 • Canlı İndirme İlerleme Çubuğu (%68)") {
             CapsuleStateBus.downloadTitle = "Dosya İndiriliyor"
             CapsuleStateBus.downloadProgress = 68
             CapsuleStateBus.downloadExpiresAt = System.currentTimeMillis() + 3000L
             CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = false)
         }
 
-        step(10200L, "4/7 • VIP Mesaj Bildirimi & Akıllı Boyutlandırma") {
+        step(10350L, "4/7 • VIP Mesaj Bildirimi & Akıllı Boyutlandırma") {
             CapsuleStateBus.downloadExpiresAt = 0L
             CapsuleStateBus.notifTitle = "VIP Mesaj"
             CapsuleStateBus.notifText = "Bu önemli bir test mesajıdır; VIP altın kenar ışığı aktif!"
@@ -458,7 +517,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = false)
         }
 
-        step(13600L, "5/7 • Bluetooth Kulaklık Pil Seviyesi (%85)") {
+        step(13750L, "5/7 • Bluetooth Kulaklık Pil Seviyesi (%85)") {
             CapsuleStateBus.notifExpiresAt = 0L
             CapsuleStateBus.btDeviceName = "Oppo Enco"
             CapsuleStateBus.btBattery = 85
@@ -466,12 +525,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = false)
         }
 
-        step(16600L, "6/7 • Genişletilmiş Kart (İlerleme Çubuğu + Canlı mA/W)") {
+        step(16750L, "6/7 • Genişletilmiş Kart (İlerleme Çubuğu + Canlı mA/W)") {
             CapsuleStateBus.btExpiresAt = 0L
             CapsuleStateBus.requestExpand()
         }
 
-        step(20500L, "7/7 • Kapanış Animasyonu & Şeffaf Dokunma Alanına Dönüş") {
+        step(20650L, "7/7 • Kapanış Animasyonu & Şeffaf Dokunma Alanına Dönüş") {
             CapsuleStateBus.requestCollapse()
             CapsuleStateBus.isPlaying = false
             showcaseRunning = false
@@ -651,7 +710,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    // 31. MADDE: ADIM ADIM OTOMATİK İZİN SİHİRBAZI
     private fun setupSettingsTab() {
         findViewById<Button>(R.id.btnStartPermWizard).setOnClickListener {
             permWizardStep = 0
@@ -721,7 +779,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             else -> false
         }
         if (!grantedCurrent) {
-            // Kullanıcı izin vermeden geri döndüyse sonsuz döngüye girme
             permWizardStep = -1
             Toast.makeText(this, "İzin adımı duraklatıldı.", Toast.LENGTH_SHORT).show()
             return
