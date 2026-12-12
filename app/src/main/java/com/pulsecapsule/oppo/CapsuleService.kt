@@ -30,6 +30,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -160,7 +161,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
-                    val name = try { dev?.name ?: "Bluetooth" } catch (_: SecurityException) { "Bluetooth" }
+                    val name = try { dev?.name ?: "Bluetooth" } catch (_: Exception) { "Bluetooth" }
                     val bat = readBtBatteryReflection(dev)
                     CapsuleStateBus.btDeviceName = name
                     CapsuleStateBus.btBattery = bat
@@ -271,7 +272,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupCapsuleView() {
-        rootView = LayoutInflater.from(this).inflate(R.layout.overlay_capsule, null)
+        val themedCtx = ContextThemeWrapper(this, R.style.Theme_PulseCapsule)
+        rootView = LayoutInflater.from(themedCtx).inflate(R.layout.overlay_capsule, null)
         capsuleRoot = rootView.findViewById(R.id.capsuleRoot)
         layoutDot = rootView.findViewById(R.id.layoutDot)
         layoutMini = rootView.findViewById(R.id.layoutMini)
@@ -693,8 +695,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val targetColors: IntArray = when {
             overrideSingleColor != null -> intArrayOf(overrideSingleColor, blendDark(overrideSingleColor, 0.55f), overrideSingleColor)
             CapsuleStateBus.albumArt != null -> {
-                val art = CapsuleStateBus.albumArt!!
-                if (art != lastArtForPalette) {
+                val art = CapsuleStateBus.albumArt
+                if (art != null && art != lastArtForPalette) {
                     lastArtForPalette = art
                     borderColors = extractPalette3(art)
                 }

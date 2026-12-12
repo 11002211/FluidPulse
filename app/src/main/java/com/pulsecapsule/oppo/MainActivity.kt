@@ -189,13 +189,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         findViewById<Button>(R.id.btnTestNotif).setOnClickListener {
+            val wasRunning = CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)
             if (!ensureCapsuleRunning()) return@setOnClickListener
-            CapsuleStateBus.notifTitle = "Test Mesajı"
-            CapsuleStateBus.notifText = "Akıllı mesaj boyutlandırması ve çok renkli kenar ışığı çalışıyor."
-            CapsuleStateBus.notifAccentColor = 0xFF25D366.toInt()
-            CapsuleStateBus.notifIsVip = false
-            CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + 5000L
-            CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = false)
+            val delay = if (wasRunning) 50L else 550L
+            mainHandler.postDelayed({
+                CapsuleStateBus.notifTitle = "Test Mesajı"
+                CapsuleStateBus.notifText = "Akıllı mesaj boyutlandırması ve çok renkli kenar ışığı çalışıyor."
+                CapsuleStateBus.notifAccentColor = 0xFF25D366.toInt()
+                CapsuleStateBus.notifIsVip = false
+                CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + 5000L
+                CapsuleStateBus.notifyChanged(triggerReveal = true, isTrackChange = false)
+            }, delay)
         }
 
         findViewById<Button>(R.id.btnRunShowcase).setOnClickListener {
