@@ -8,4 +8,14 @@
         <item name="android:navigationBarColor">#13171E</item>
         <item name="android:windowBackground">#0E1116</item>
     </style>
+
+    <style name="ShapeAppearanceOverlay.PulseCapsule.MiniArt" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">8dp</item>
+    </style>
+
+    <style name="ShapeAppearanceOverlay.PulseCapsule.ExpArt" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">13dp</item>
+    </style>
 </resources>

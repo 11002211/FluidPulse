@@ -6,13 +6,14 @@
     android:background="#0E1116"
     android:orientation="vertical">
 
+    <!-- Sade Üst Başlık -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="20dp"
-        android:paddingTop="16dp"
+        android:paddingTop="14dp"
         android:paddingEnd="20dp"
         android:paddingBottom="10dp">
 
@@ -56,8 +57,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingBottom="20dp">
+                android:paddingBottom="24dp">
 
+                <!-- Üst Durum Özeti & Başlat Kartı -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -73,6 +75,15 @@
                         android:orientation="vertical"
                         android:padding="16dp">
 
+                        <TextView
+                            android:id="@+id/tvDashboardSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="10dp"
+                            android:text="Spotify ve sistem olayları bekleniyor"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
                         <Button
                             android:id="@+id/btnToggleCapsule"
                             android:layout_width="match_parent"
@@ -85,69 +96,53 @@
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:gravity="center_vertical"
+                            android:layout_marginTop="10dp"
                             android:orientation="horizontal">
 
-                            <TextView
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRunShowcase"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                                 android:layout_width="0dp"
-                                android:layout_height="wrap_content"
+                                android:layout_height="40dp"
+                                android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
-                                android:text="Bildirimleri Kapsülde Göster"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Tüm Özellikleri Test Et"
+                                android:textAllCaps="false"
+                                android:textColor="#38BDF8"
+                                android:textSize="11sp"
+                                app:strokeColor="#2D3542" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnTestNotif"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="40dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:text="Test Bildirimi"
+                                android:textAllCaps="false"
                                 android:textColor="#E2E8F0"
-                                android:textSize="13sp" />
-
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchShowNotifs"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
+                                android:textSize="11sp"
+                                app:strokeColor="#2D3542" />
                         </LinearLayout>
 
-                        <LinearLayout
+                        <TextView
+                            android:id="@+id/tvShowcaseStatus"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Mesajı Üst Çubuktan Gizle (Yalnızca Ada)"
-                                android:textColor="#9CA3AF"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchCancelSysNotif"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Dokunma Alanını Göster (Hizalama İçin)"
-                                android:textColor="#9CA3AF"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchPreviewTouch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
+                            android:layout_marginTop="8dp"
+                            android:background="#11161D"
+                            android:padding="10dp"
+                            android:text=""
+                            android:textColor="#CBD5E1"
+                            android:textSize="11.5sp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Animasyon ve Süre Ayarları -->
+                <!-- Görünüm, Kenar Işığı & Animasyon -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -167,7 +162,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Animasyon &amp; Şeffaflaşma"
+                            android:text="Görünüm &amp; Animasyon"
                             android:textColor="#F8FAFC"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -201,6 +196,288 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:max="2" />
+
+                        <TextView
+                            android:id="@+id/tvGlowLevel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Albüm Kenar Işığı: Orta (2.5 dp)"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <SeekBar
+                            android:id="@+id/seekGlowLevel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="3" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginBottom="6dp"
+                            android:background="#222933" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Yarı Saydam Koyu Cam Arka Plan"
+                                android:textColor="#E2E8F0"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchGlassStyle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Dokunma Alanını Göster (Hizalama)"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchPreviewTouch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Şeffaf Noktaya Uzun Basma Kısayolu"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/btnLongActSpotify"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:text="Spotify Aç"
+                                android:textAllCaps="false"
+                                android:textColor="#22C55E"
+                                android:textSize="11sp"
+                                app:strokeColor="#303846" />
+
+                            <Button
+                                android:id="@+id/btnLongActFlash"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_marginStart="4dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:text="El Feneri"
+                                android:textAllCaps="false"
+                                android:textColor="#E2E8F0"
+                                android:textSize="11sp"
+                                app:strokeColor="#303846" />
+
+                            <Button
+                                android:id="@+id/btnLongActNone"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:text="Kapalı"
+                                android:textAllCaps="false"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp"
+                                app:strokeColor="#303846" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Bildirimler, VIP, Ses & Ağ -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#161B22"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#252B36"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Akıllı Bildirimler &amp; Canlı Veriler"
+                            android:textColor="#F8FAFC"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Mesajları Kapsülde Göster"
+                                android:textColor="#E2E8F0"
+                                android:textSize="12.5sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchShowNotifs"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Mesajı Üst Çubuktan Gizle (Yalnızca Ada)"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchCancelSysNotif"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Ses Seviyesi &amp; Kulaklık Çıkışı"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchVolumeCapsule"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="İndirme Sırasında Ağ Hızı (MB/s)"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchNetSpeed"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvChargeTarget"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Şarj Hedef Uyarısı: %90"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <SeekBar
+                            android:id="@+id/seekChargeTarget"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="4" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="VIP Kişi / Anahtar Kelimeler (virgülle ayır)"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <EditText
+                                android:id="@+id/etVipKeywords"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_weight="1"
+                                android:background="#11161D"
+                                android:hint="Örn: Anne, Acil"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:singleLine="true"
+                                android:textColor="#F8FAFC"
+                                android:textColorHint="#64748B"
+                                android:textSize="12sp" />
+
+                            <Button
+                                android:id="@+id/btnSaveVip"
+                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="6dp"
+                                android:text="Kaydet"
+                                android:textAllCaps="false"
+                                android:textColor="#F59E0B"
+                                android:textSize="11sp"
+                                app:strokeColor="#303846" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -243,6 +520,7 @@
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
                                 android:text="Oppo A54 (Kamera Altı)"
+                                android:textAllCaps="false"
                                 android:textColor="#E2E8F0"
                                 android:textSize="11sp"
                                 app:strokeColor="#303846" />
@@ -255,6 +533,7 @@
                                 android:layout_marginStart="6dp"
                                 android:layout_weight="1"
                                 android:text="Üst Orta"
+                                android:textAllCaps="false"
                                 android:textColor="#E2E8F0"
                                 android:textSize="11sp"
                                 app:strokeColor="#303846" />
@@ -295,7 +574,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Genişlik: 180 dp"
+                            android:text="Genişlik: 185 dp"
                             android:textColor="#9CA3AF"
                             android:textSize="12sp" />
 
@@ -327,7 +606,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Kapsül Zamanlayıcı"
+                            android:text="Kapsül Zamanlayıcı (Çift Aktivite Destekli)"
                             android:textColor="#F8FAFC"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -346,6 +625,7 @@
                                 android:layout_marginEnd="4dp"
                                 android:layout_weight="1"
                                 android:text="5 dk"
+                                android:textAllCaps="false"
                                 android:textColor="#E2E8F0"
                                 android:textSize="12sp"
                                 app:strokeColor="#303846" />
@@ -359,6 +639,7 @@
                                 android:layout_marginEnd="4dp"
                                 android:layout_weight="1"
                                 android:text="25 dk"
+                                android:textAllCaps="false"
                                 android:textColor="#E2E8F0"
                                 android:textSize="12sp"
                                 app:strokeColor="#303846" />
@@ -371,6 +652,7 @@
                                 android:layout_marginStart="4dp"
                                 android:layout_weight="1"
                                 android:text="Durdur"
+                                android:textAllCaps="false"
                                 android:textColor="#EF4444"
                                 android:textSize="12sp"
                                 app:strokeColor="#303846" />
@@ -423,6 +705,15 @@
                         android:textColor="#9CA3AF"
                         android:textSize="12sp" />
 
+                    <TextView
+                        android:id="@+id/tvBatteryHealthSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Tepe Şarj: -- W • Son Şarjdan Beri: --"
+                        android:textColor="#22C55E"
+                        android:textSize="11.5sp" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -433,10 +724,11 @@
                             android:id="@+id/btnFilterLogs"
                             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
+                            android:layout_height="36dp"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:text="Olaylar"
+                            android:textAllCaps="false"
                             android:textColor="#F8FAFC"
                             android:textSize="11sp"
                             app:strokeColor="#303846" />
@@ -445,11 +737,12 @@
                             android:id="@+id/btnFilterSessions"
                             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
+                            android:layout_height="36dp"
                             android:layout_marginStart="4dp"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:text="Şarjlar"
+                            android:textAllCaps="false"
                             android:textColor="#F8FAFC"
                             android:textSize="11sp"
                             app:strokeColor="#303846" />
@@ -458,11 +751,26 @@
                             android:id="@+id/btnExportCsv"
                             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
+                            android:layout_height="36dp"
                             android:layout_marginStart="4dp"
-                            android:layout_weight="1"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="0.8"
                             android:text="CSV"
+                            android:textAllCaps="false"
                             android:textColor="#22C55E"
+                            android:textSize="11sp"
+                            app:strokeColor="#303846" />
+
+                        <Button
+                            android:id="@+id/btnClearStats"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="0.9"
+                            android:text="Temizle"
+                            android:textAllCaps="false"
+                            android:textColor="#EF4444"
                             android:textSize="11sp"
                             app:strokeColor="#303846" />
                     </LinearLayout>
@@ -559,7 +867,7 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- SEKME 3: SENSÖRLER -->
+        <!-- SEKME 3: GÖRSEL SENSÖR KARTLARI -->
         <ScrollView
             android:id="@+id/tabSensors"
             android:layout_width="match_parent"
@@ -568,51 +876,285 @@
             android:paddingEnd="16dp"
             android:visibility="gone">
 
-            <com.google.android.material.card.MaterialCardView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="#161B22"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="#252B36"
-                app:strokeWidth="1dp">
+                android:orientation="vertical"
+                android:paddingBottom="20dp">
+
+                <!-- RAM & Depolama Kartı -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="#161B22"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#252B36"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Sistem Kaynakları"
+                            android:textColor="#F8FAFC"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSensorRam"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="RAM: Ölçülüyor..."
+                            android:textColor="#E2E8F0"
+                            android:textSize="12sp" />
+
+                        <ProgressBar
+                            android:id="@+id/progSensorRam"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp"
+                            android:layout_marginTop="5dp"
+                            android:max="100"
+                            android:progress="0"
+                            android:progressBackgroundTint="#252B36"
+                            android:progressTint="#22C55E" />
+
+                        <TextView
+                            android:id="@+id/tvSensorStorage"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Depolama: Ölçülüyor..."
+                            android:textColor="#E2E8F0"
+                            android:textSize="12sp" />
+
+                        <ProgressBar
+                            android:id="@+id/progSensorStorage"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp"
+                            android:layout_marginTop="5dp"
+                            android:max="100"
+                            android:progress="0"
+                            android:progressBackgroundTint="#252B36"
+                            android:progressTint="#38BDF8" />
+
+                        <TextView
+                            android:id="@+id/tvSensorWifi"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Wi-Fi: --"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 2 Sütunlu Sensör Kartları -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#161B22"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#252B36"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="İvmeölçer"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvSensorAcc"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="-"
+                                android:textColor="#F8FAFC"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#161B22"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#252B36"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Jiroskop"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvSensorGyro"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="-"
+                                android:textColor="#F8FAFC"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="Anlık Donanım &amp; Sensörler"
-                        android:textColor="#F8FAFC"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#161B22"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#252B36"
+                        app:strokeWidth="1dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Ortam Işığı"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvSensorLight"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="-"
+                                android:textColor="#F8FAFC"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Pil tasarrufu için yalnızca bu sekme açıkken ölçüm yapılır."
-                        android:textColor="#9CA3AF"
-                        android:textSize="11sp" />
+                        android:layout_marginStart="5dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#161B22"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#252B36"
+                        app:strokeWidth="1dp">
 
-                    <TextView
-                        android:id="@+id/tvSensorsDump"
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Manyetometre"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvSensorMag"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="-"
+                                android:textColor="#F8FAFC"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:cardBackgroundColor="#161B22"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#252B36"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:lineSpacingExtra="6dp"
-                        android:text="Ölçülüyor..."
-                        android:textColor="#E2E8F0"
-                        android:textSize="13sp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="14dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Adım Sayacı (Donanım)"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvSensorSteps"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="-"
+                            android:textColor="#22C55E"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
         </ScrollView>
 
-        <!-- SEKME 4: AYARLAR -->
+        <!-- SEKME 4: AYARLAR & İZİN SİHİRBAZI -->
         <ScrollView
             android:id="@+id/tabSettings"
             android:layout_width="match_parent"
@@ -655,12 +1197,30 @@
                         android:textSize="12sp" />
 
                     <Button
+                        android:id="@+id/btnStartPermWizard"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="12dp"
+                        android:backgroundTint="#22C55E"
+                        android:text="İzin Adımlarına Başla (Otomatik Sıra)"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="#222933" />
+
+                    <Button
                         android:id="@+id/btnPermOverlay"
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
                         android:text="1. Üstte Gösterme İzni"
+                        android:textAllCaps="false"
                         android:textColor="#E2E8F0"
                         app:strokeColor="#303846" />
 
@@ -671,6 +1231,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:text="2. Bildirim Erişimi (Spotify &amp; Mesaj)"
+                        android:textAllCaps="false"
                         android:textColor="#E2E8F0"
                         app:strokeColor="#303846" />
 
@@ -680,7 +1241,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="3. El Feneri İzni (İsteğe Bağlı)"
+                        android:text="3. El Feneri &amp; Bildirim İzni"
+                        android:textAllCaps="false"
                         android:textColor="#E2E8F0"
                         app:strokeColor="#303846" />
 
@@ -689,60 +1251,148 @@
                         style="@style/Widget.MaterialComponents.Button.TextButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:text="4. Oppo Pil Optimizasyonunu Kapat"
+                        android:textAllCaps="false"
                         android:textColor="#9CA3AF" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </ScrollView>
     </FrameLayout>
 
-    <!-- Alt Sekme Çubuğu -->
+    <!-- Alt Sekme Çubuğu (İkonlu + Aktif Çizgi) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="58dp"
         android:background="#13171E"
         android:orientation="horizontal">
 
-        <Button
+        <LinearLayout
             android:id="@+id/navTabCapsule"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="Kapsül"
-            android:textColor="#22C55E"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <Button
+            <ImageView
+                android:id="@+id/navIcon1"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_vec_capsule" />
+
+            <TextView
+                android:id="@+id/navLabel1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Kapsül"
+                android:textColor="#22C55E"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/navInd1"
+                android:layout_width="22dp"
+                android:layout_height="2.5dp"
+                android:layout_marginTop="3dp"
+                android:background="#22C55E" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/navTabStats"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="Pil/Tablo"
-            android:textColor="#9CA3AF"
-            android:textSize="11sp" />
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <Button
+            <ImageView
+                android:id="@+id/navIcon2"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_vec_battery" />
+
+            <TextView
+                android:id="@+id/navLabel2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Pil/Tablo"
+                android:textColor="#9CA3AF"
+                android:textSize="10.5sp" />
+
+            <View
+                android:id="@+id/navInd2"
+                android:layout_width="22dp"
+                android:layout_height="2.5dp"
+                android:layout_marginTop="3dp"
+                android:background="#22C55E"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/navTabSensors"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="Sensörler"
-            android:textColor="#9CA3AF"
-            android:textSize="11sp" />
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <Button
+            <ImageView
+                android:id="@+id/navIcon3"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_vec_sensors" />
+
+            <TextView
+                android:id="@+id/navLabel3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Sensörler"
+                android:textColor="#9CA3AF"
+                android:textSize="10.5sp" />
+
+            <View
+                android:id="@+id/navInd3"
+                android:layout_width="22dp"
+                android:layout_height="2.5dp"
+                android:layout_marginTop="3dp"
+                android:background="#22C55E"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/navTabSettings"
-            style="@style/Widget.MaterialComponents.Button.TextButton"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="Ayarlar"
-            android:textColor="#9CA3AF"
-            android:textSize="11sp" />
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/navIcon4"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_vec_settings" />
+
+            <TextView
+                android:id="@+id/navLabel4"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Ayarlar"
+                android:textColor="#9CA3AF"
+                android:textSize="10.5sp" />
+
+            <View
+                android:id="@+id/navInd4"
+                android:layout_width="22dp"
+                android:layout_height="2.5dp"
+                android:layout_marginTop="3dp"
+                android:background="#22C55E"
+                android:visibility="invisible" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

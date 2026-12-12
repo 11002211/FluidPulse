@@ -81,13 +81,18 @@ class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
             val sdf = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
             return sessions.map { s ->
                 val durMin = ((s.endTime - s.startTime) / 60_000L).coerceAtLeast(1L)
+                val avgStr = if (s.avgWattTenths > 0) {
+                    String.format(Locale.US, "%.1fW • %ddk", s.avgWattTenths / 10f, durMin)
+                } else {
+                    "${durMin} dk"
+                }
                 UiTableRow(
                     colTime = sdf.format(Date(s.startTime)),
                     colStatus = s.plugType,
                     isPositive = true,
                     colLevel = "+%${(s.endLevel - s.startLevel).coerceAtLeast(0)}",
                     colTemp = String.format(Locale.US, "%.1f°C", s.maxTempTenths / 10f),
-                    colPower = "${durMin} dk"
+                    colPower = avgStr
                 )
             }
         }

@@ -10,98 +10,151 @@
     <!-- 1. GÖRÜNMEZ (ŞEFFAF) DOKUNMA ALANI -->
     <FrameLayout
         android:id="@+id/layoutDot"
-        android:layout_width="46dp"
-        android:layout_height="38dp"
+        android:layout_width="48dp"
+        android:layout_height="40dp"
         android:background="@drawable/bg_capsule_dot_invisible"
         android:visibility="visible" />
 
-    <!-- 2. MİNİ / DİKDÖRTGEN KAPSÜL (Akıllı Boyutlandırmalı) -->
+    <!-- 2. MİNİ / DİKDÖRTGEN KAPSÜL (Multi-Color Kenar Işığı + Alt İlerleme Çubuğu) -->
     <LinearLayout
         android:id="@+id/layoutMini"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:minWidth="156dp"
-        android:minHeight="36dp"
-        android:background="@drawable/bg_capsule_pill"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="9dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="11dp"
-        android:paddingBottom="6dp"
-        android:visibility="gone">
-
-        <ImageView
-            android:id="@+id/imgMiniIcon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:scaleType="centerCrop"
-            android:src="@android:drawable/ic_media_play" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tvMiniText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="PulseCapsule"
-                android:textColor="#F8FAFC"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvMiniSub"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="3"
-                android:text=""
-                android:textColor="#CBD5E1"
-                android:textSize="10.5sp"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/tvMiniRight"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text=""
-            android:textColor="#22C55E"
-            android:textSize="10.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- 3. GENİŞLETİLMİŞ KAPSÜL -->
-    <LinearLayout
-        android:id="@+id/layoutExpanded"
-        android:layout_width="318dp"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_capsule_expanded"
+        android:minWidth="164dp"
+        android:minHeight="38dp"
         android:orientation="vertical"
-        android:padding="15dp"
         android:visibility="gone">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="9dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="11dp"
+            android:paddingBottom="6dp">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/imgMiniIcon"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_vec_play"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.PulseCapsule.MiniArt" />
+
+            <LinearLayout
+                android:id="@+id/layoutMiniTexts"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvMiniText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="PulseCapsule"
+                    android:textColor="#F8FAFC"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvMiniSub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="3"
+                    android:text=""
+                    android:textColor="#CBD5E1"
+                    android:textSize="10.5sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Hareketli Mini Ekolayzır -->
+            <LinearLayout
+                android:id="@+id/layoutMiniEq"
+                android:layout_width="wrap_content"
+                android:layout_height="14dp"
+                android:layout_marginStart="6dp"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/eqBar1"
+                    android:layout_width="2.5dp"
+                    android:layout_height="11dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="@drawable/bg_eq_bar" />
+
+                <View
+                    android:id="@+id/eqBar2"
+                    android:layout_width="2.5dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="@drawable/bg_eq_bar" />
+
+                <View
+                    android:id="@+id/eqBar3"
+                    android:layout_width="2.5dp"
+                    android:layout_height="9dp"
+                    android:background="@drawable/bg_eq_bar" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvMiniRight"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text=""
+                android:textColor="#22C55E"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/progressCapsuleBottom"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2.5dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="4dp"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="#38BDF8"
+            android:progressBackgroundTint="#1E293B"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- 3. GENİŞLETİLMİŞ KAPSÜL -->
+    <LinearLayout
+        android:id="@+id/layoutExpanded"
+        android:layout_width="322dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="15dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/layoutExpHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
+            <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/imgExpArt"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="#1E242E"
                 android:scaleType="centerCrop"
-                android:src="@android:drawable/ic_media_play" />
+                android:src="@drawable/ic_vec_play"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.PulseCapsule.ExpArt" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -138,14 +191,53 @@
                 android:layout_height="30dp"
                 android:background="@drawable/bg_btn_circle"
                 android:contentDescription="Küçült"
-                android:src="@android:drawable/ic_menu_close_clear_cancel"
-                app:tint="#9CA3AF" />
+                android:src="@drawable/ic_vec_close" />
+        </LinearLayout>
+
+        <!-- Şarkı İlerleme Çubuğu -->
+        <LinearLayout
+            android:id="@+id/layoutExpMusicProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvExpPosTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="00:00"
+                android:textColor="#9CA3AF"
+                android:textSize="10sp" />
+
+            <ProgressBar
+                android:id="@+id/progressExpMusic"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="4dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:max="1000"
+                android:progress="0"
+                android:progressBackgroundTint="#252B36"
+                android:progressTint="#22C55E" />
+
+            <TextView
+                android:id="@+id/tvExpDurTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="00:00"
+                android:textColor="#9CA3AF"
+                android:textSize="10sp" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="11dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -155,19 +247,17 @@
                 android:layout_height="38dp"
                 android:background="@drawable/bg_btn_circle"
                 android:contentDescription="Önceki"
-                android:src="@android:drawable/ic_media_previous"
-                app:tint="#F8FAFC" />
+                android:src="@drawable/ic_vec_prev" />
 
             <ImageButton
                 android:id="@+id/btnMediaPlayPause"
-                android:layout_width="50dp"
+                android:layout_width="52dp"
                 android:layout_height="44dp"
                 android:layout_marginStart="18dp"
                 android:layout_marginEnd="18dp"
                 android:background="@drawable/bg_btn_circle"
                 android:contentDescription="Oynat/Duraklat"
-                android:src="@android:drawable/ic_media_play"
-                app:tint="#22C55E" />
+                android:src="@drawable/ic_vec_play" />
 
             <ImageButton
                 android:id="@+id/btnMediaNext"
@@ -175,15 +265,14 @@
                 android:layout_height="38dp"
                 android:background="@drawable/bg_btn_circle"
                 android:contentDescription="Sonraki"
-                android:src="@android:drawable/ic_media_next"
-                app:tint="#F8FAFC" />
+                android:src="@drawable/ic_vec_next" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tvExpBatteryInfo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="11dp"
+            android:layout_marginTop="10dp"
             android:gravity="center"
             android:text="Pil: --% • --°C • -- V"
             android:textColor="#9CA3AF"
@@ -195,20 +284,28 @@
             android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnToolFlash"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="36dp"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
-                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:padding="4dp"
                 android:text="Fener"
+                android:textAllCaps="false"
                 android:textColor="#E2E8F0"
                 android:textSize="11sp"
+                app:icon="@drawable/ic_vec_flash"
+                app:iconGravity="textStart"
+                app:iconPadding="4dp"
+                app:iconSize="15dp"
+                app:iconTint="#E2E8F0"
                 app:strokeColor="#2D3542" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnToolMute"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
@@ -216,23 +313,39 @@
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
-                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:padding="4dp"
                 android:text="Sessiz"
+                android:textAllCaps="false"
                 android:textColor="#E2E8F0"
                 android:textSize="11sp"
+                app:icon="@drawable/ic_vec_mute"
+                app:iconGravity="textStart"
+                app:iconPadding="4dp"
+                app:iconSize="15dp"
+                app:iconTint="#E2E8F0"
                 app:strokeColor="#2D3542" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnToolTimer"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="36dp"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
-                android:padding="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:padding="4dp"
                 android:text="+5 Dk"
+                android:textAllCaps="false"
                 android:textColor="#22C55E"
                 android:textSize="11sp"
+                app:icon="@drawable/ic_vec_timer"
+                app:iconGravity="textStart"
+                app:iconPadding="4dp"
+                app:iconSize="15dp"
+                app:iconTint="#22C55E"
                 app:strokeColor="#2D3542" />
         </LinearLayout>
     </LinearLayout>
