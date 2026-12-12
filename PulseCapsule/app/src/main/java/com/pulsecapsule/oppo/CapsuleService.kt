@@ -20,46 +20,57 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import kotlin.math.abs
 
 class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     companion object {
         const val ACTION_START = "com.pulsecapsule.oppo.START"
         const val ACTION_STOP = "com.pulsecapsule.oppo.STOP"
-        private const val CHANNEL_ID = "pulse_capsule_channel"
+        private const val CHANNEL_ID = "pulse_capsule_min"
         private const val NOTIF_ID = 5054
     }
 
     private lateinit var windowManager: WindowManager
     private lateinit var rootView: View
+    private lateinit var capsuleRoot: ViewGroup
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var db: BatteryLogDb
 
+    private lateinit var layoutDot: LinearLayout
     private lateinit var layoutMini: LinearLayout
     private lateinit var layoutExpanded: LinearLayout
     private lateinit var imgMiniIcon: ImageView
     private lateinit var tvMiniText: TextView
+    private lateinit var tvMiniSub: TextView
     private lateinit var tvMiniRight: TextView
 
     private lateinit var imgExpArt: ImageView
     private lateinit var tvExpTitle: TextView
     private lateinit var tvExpSubtitle: TextView
     private lateinit var tvExpBatteryInfo: TextView
+    private lateinit var btnMediaPlayPause: ImageButton
 
     private var isExpanded = false
     private var lastLoggedLevel = -1
     private var lastLoggedCharging = false
+    private var lastVoltageMv = 0
+    private var lastCurrentMa = 0
 
     private var sessionStartTs = 0L
     private var sessionStartLevel = 0
@@ -92,13 +103,35 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
-                    val name = try { dev?.name ?: "Bluetooth Cihazı" } catch (_: SecurityException) { "Bluetooth Cihazı" }
+                    val name = try { dev?.name ?: "Bluetooth" } catch (_: SecurityException) { "Bluetooth" }
+                    val bat = readBtBatteryReflection(dev)
                     CapsuleStateBus.btDeviceName = name
-                    CapsuleStateBus.btExpiresAt = System.currentTimeMillis() + 4500L
-                    renderCapsule()
-                    handler.postDelayed({ renderCapsule() }, 4600L)
+                    CapsuleStateBus.btBattery = bat
+                    CapsuleStateBus.btExpiresAt = System.currentTimeMillis() + 5000L
+                    renderCapsule(animate = true)
+                    handler.postDelayed({ renderCapsule(animate = true) }, 5100L)
+                }
+                "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED" -> {
+                    val lvl = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
+                    if (lvl in 0..100) {
+                        CapsuleStateBus.btBattery = lvl
+                        if (CapsuleStateBus.btExpiresAt > System.currentTimeMillis()) {
+                            renderCapsule()
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private fun readBtBatteryReflection(device: BluetoothDevice?): Int {
+        if (device == null) return -1
+        return try {
+            val m = device.javaClass.getMethod("getBatteryLevel")
+            val res = m.invoke(device) as? Int ?: -1
+            if (res in 0..100) res else -1
+        } catch (_: Exception) {
+            -1
         }
     }
 
@@ -116,6 +149,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
         }
         registerReceiver(eventReceiver, filter)
 
@@ -124,30 +158,34 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         CapsuleStateBus.onStateChanged = {
             handler.post {
-                renderCapsule()
+                renderCapsule(animate = true)
                 if (CapsuleStateBus.notifExpiresAt > System.currentTimeMillis()) {
-                    handler.postDelayed({ renderCapsule() }, 5100L)
+                    handler.postDelayed({ renderCapsule(animate = true) }, 5600L)
                 }
             }
         }
 
         CapsuleNotificationListener.refreshNow(this)
-        renderCapsule()
+        renderCapsule(animate = true)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupCapsuleView() {
         rootView = LayoutInflater.from(this).inflate(R.layout.overlay_capsule, null)
+        capsuleRoot = rootView.findViewById(R.id.capsuleRoot)
+        layoutDot = rootView.findViewById(R.id.layoutDot)
         layoutMini = rootView.findViewById(R.id.layoutMini)
         layoutExpanded = rootView.findViewById(R.id.layoutExpanded)
         imgMiniIcon = rootView.findViewById(R.id.imgMiniIcon)
         tvMiniText = rootView.findViewById(R.id.tvMiniText)
+        tvMiniSub = rootView.findViewById(R.id.tvMiniSub)
         tvMiniRight = rootView.findViewById(R.id.tvMiniRight)
 
         imgExpArt = rootView.findViewById(R.id.imgExpArt)
         tvExpTitle = rootView.findViewById(R.id.tvExpTitle)
         tvExpSubtitle = rootView.findViewById(R.id.tvExpSubtitle)
         tvExpBatteryInfo = rootView.findViewById(R.id.tvExpBatteryInfo)
+        btnMediaPlayPause = rootView.findViewById(R.id.btnMediaPlayPause)
 
         applyMiniWidth()
 
@@ -157,12 +195,16 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = CapsulePrefs.getPosX(this@CapsuleService)
             y = CapsulePrefs.getPosY(this@CapsuleService)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         rootView.setOnTouchListener { _, event ->
@@ -174,37 +216,67 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
         }
 
+        layoutDot.setOnClickListener { toggleExpanded(true) }
         layoutMini.setOnClickListener { toggleExpanded(true) }
         rootView.findViewById<ImageButton>(R.id.btnExpCollapse).setOnClickListener { toggleExpanded(false) }
 
-        rootView.findViewById<ImageButton>(R.id.btnMediaPrev).setOnClickListener {
+        val btnPrev = rootView.findViewById<ImageButton>(R.id.btnMediaPrev)
+        val btnNext = rootView.findViewById<ImageButton>(R.id.btnMediaNext)
+
+        btnPrev.setOnClickListener {
+            bounceView(it)
             CapsuleStateBus.activeController?.transportControls?.skipToPrevious()
         }
-        rootView.findViewById<ImageButton>(R.id.btnMediaPlayPause).setOnClickListener {
+        btnMediaPlayPause.setOnClickListener {
+            bounceView(it)
             val ctrl = CapsuleStateBus.activeController
-            if (CapsuleStateBus.isPlaying) ctrl?.transportControls?.pause() else ctrl?.transportControls?.play()
+            if (CapsuleStateBus.isPlaying) {
+                ctrl?.transportControls?.pause()
+                CapsuleStateBus.isPlaying = false
+            } else {
+                ctrl?.transportControls?.play()
+                CapsuleStateBus.isPlaying = true
+            }
+            renderCapsule()
         }
-        rootView.findViewById<ImageButton>(R.id.btnMediaNext).setOnClickListener {
+        btnNext.setOnClickListener {
+            bounceView(it)
             CapsuleStateBus.activeController?.transportControls?.skipToNext()
         }
 
-        rootView.findViewById<Button>(R.id.btnToolFlash).setOnClickListener { toggleFlashlight() }
-        rootView.findViewById<Button>(R.id.btnToolMute).setOnClickListener { toggleMute() }
+        rootView.findViewById<Button>(R.id.btnToolFlash).setOnClickListener {
+            bounceView(it)
+            toggleFlashlight()
+        }
+        rootView.findViewById<Button>(R.id.btnToolMute).setOnClickListener {
+            bounceView(it)
+            toggleMute()
+        }
         rootView.findViewById<Button>(R.id.btnToolTimer).setOnClickListener {
+            bounceView(it)
             val base = maxOf(System.currentTimeMillis(), CapsuleStateBus.timerEndAt)
             CapsuleStateBus.timerEndAt = base + 5 * 60_000L
             handler.removeCallbacks(timerTicker)
             handler.post(timerTicker)
-            renderCapsule()
+            renderCapsule(animate = true)
         }
 
         windowManager.addView(rootView, params)
     }
 
+    private fun bounceView(v: View) {
+        v.animate().scaleX(0.84f).scaleY(0.84f).setDuration(75).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(OvershootInterpolator(1.2f)).start()
+        }.start()
+    }
+
     private fun toggleExpanded(expand: Boolean) {
         isExpanded = expand
-        layoutMini.visibility = if (expand) View.GONE else View.VISIBLE
-        layoutExpanded.visibility = if (expand) View.VISIBLE else View.GONE
+        val tr = AutoTransition().apply {
+            duration = 260L
+            interpolator = OvershootInterpolator(0.85f)
+        }
+        TransitionManager.beginDelayedTransition(capsuleRoot, tr)
         renderCapsule()
     }
 
@@ -229,6 +301,9 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val currentUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         val currentMa = if (currentUa != Int.MIN_VALUE) currentUa / 1000 else 0
 
+        lastVoltageMv = voltageMv
+        lastCurrentMa = currentMa
+
         if (pct != lastLoggedLevel || isCharging != lastLoggedCharging) {
             db.insertEvent(pct, isCharging, tempTenths, voltageMv, currentMa)
 
@@ -237,7 +312,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 sessionStartLevel = pct
                 sessionMaxTemp = tempTenths
                 sessionPlugType = when (plugged) {
-                    BatteryManager.BATTERY_PLUGGED_AC -> "Priz (AC)"
+                    BatteryManager.BATTERY_PLUGGED_AC -> "Priz"
                     BatteryManager.BATTERY_PLUGGED_USB -> "USB"
                     else -> "Diğer"
                 }
@@ -250,38 +325,69 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
             lastLoggedLevel = pct
             lastLoggedCharging = isCharging
-            renderCapsule()
+            renderCapsule(animate = true)
         }
     }
 
-    private fun renderCapsule() {
+    private fun renderCapsule(animate: Boolean = false) {
+        if (animate && !isExpanded) {
+            val tr = AutoTransition().apply {
+                duration = 240L
+                interpolator = OvershootInterpolator(0.8f)
+            }
+            TransitionManager.beginDelayedTransition(capsuleRoot, tr)
+        }
+
         val now = System.currentTimeMillis()
         val hasBt = CapsuleStateBus.btExpiresAt > now
         val hasNotif = CapsuleStateBus.notifExpiresAt > now
         val hasTimer = CapsuleStateBus.timerEndAt > now
         val hasMusic = CapsuleStateBus.isPlaying && CapsuleStateBus.trackTitle.isNotEmpty()
+        val isIdle = !hasBt && !hasNotif && !hasTimer && !hasMusic && !lastLoggedCharging
 
-        val shouldHide = CapsulePrefs.isAutoHide(this) && !isExpanded && !hasBt && !hasNotif && !hasTimer && !hasMusic && !lastLoggedCharging
-        rootView.visibility = if (shouldHide) View.GONE else View.VISIBLE
-        if (shouldHide) return
+        if (isExpanded) {
+            layoutDot.visibility = View.GONE
+            layoutMini.visibility = View.GONE
+            layoutExpanded.visibility = View.VISIBLE
+        } else if (isIdle) {
+            layoutDot.visibility = View.VISIBLE
+            layoutMini.visibility = View.GONE
+            layoutExpanded.visibility = View.GONE
+            return
+        } else {
+            layoutDot.visibility = View.GONE
+            layoutMini.visibility = View.VISIBLE
+            layoutExpanded.visibility = View.GONE
+        }
 
-        // Mini Capsule Priority: Bluetooth > Notification > Music > Charging > Idle
+        // Dynamic sizing for Notification vs Compact Pill
+        val miniLp = layoutMini.layoutParams
+        if (hasNotif) {
+            miniLp.width = (290 * resources.displayMetrics.density).toInt()
+            tvMiniSub.visibility = View.VISIBLE
+        } else {
+            miniLp.width = (CapsulePrefs.getCapWidthDp(this) * resources.displayMetrics.density).toInt()
+            tvMiniSub.visibility = View.GONE
+        }
+        layoutMini.layoutParams = miniLp
+
         when {
             hasBt -> {
                 imgMiniIcon.setImageResource(android.R.drawable.stat_sys_data_bluetooth)
                 tvMiniText.text = CapsuleStateBus.btDeviceName
-                tvMiniRight.text = "Bağlı"
+                tvMiniRight.text = if (CapsuleStateBus.btBattery >= 0) "%${CapsuleStateBus.btBattery}" else "Bağlı"
             }
             hasNotif -> {
                 imgMiniIcon.setImageResource(android.R.drawable.ic_dialog_email)
-                tvMiniText.text = "${CapsuleStateBus.notifTitle}: ${CapsuleStateBus.notifText}"
+                tvMiniText.text = CapsuleStateBus.notifTitle.ifEmpty { "Bildirim" }
+                tvMiniSub.text = CapsuleStateBus.notifText
                 tvMiniRight.text = ""
             }
             hasMusic -> {
                 val art = CapsuleStateBus.albumArt
                 if (art != null) imgMiniIcon.setImageBitmap(art) else imgMiniIcon.setImageResource(android.R.drawable.ic_media_play)
                 tvMiniText.text = CapsuleStateBus.trackTitle
-                tvMiniRight.text = if (hasTimer) formatTimer(CapsuleStateBus.timerEndAt - now) else "▶"
+                tvMiniRight.text = if (hasTimer) formatTimer(CapsuleStateBus.timerEndAt - now) else "❚❚"
             }
             hasTimer -> {
                 imgMiniIcon.setImageResource(android.R.drawable.ic_lock_idle_alarm)
@@ -290,17 +396,21 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
             lastLoggedCharging -> {
                 imgMiniIcon.setImageResource(android.R.drawable.ic_lock_idle_charging)
-                tvMiniText.text = "Şarj Oluyor"
+                val voltV = lastVoltageMv / 1000f
+                val watt = voltV * (abs(lastCurrentMa) / 1000f)
+                tvMiniText.text = if (abs(lastCurrentMa) > 50) {
+                    String.format("Şarj • %.1fW", watt)
+                } else {
+                    String.format("Şarj • %.1fV", voltV)
+                }
                 tvMiniRight.text = "%$lastLoggedLevel"
-            }
-            else -> {
-                imgMiniIcon.setImageResource(android.R.drawable.ic_media_play)
-                tvMiniText.text = "PulseCapsule"
-                tvMiniRight.text = if (lastLoggedLevel >= 0) "%$lastLoggedLevel" else ""
             }
         }
 
         if (isExpanded) {
+            btnMediaPlayPause.setImageResource(
+                if (CapsuleStateBus.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+            )
             if (CapsuleStateBus.trackTitle.isNotEmpty()) {
                 tvExpTitle.text = CapsuleStateBus.trackTitle
                 tvExpSubtitle.text = CapsuleStateBus.trackArtist.ifEmpty { "Spotify" }
@@ -313,7 +423,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val latest = db.getRecentEvents(1).firstOrNull()
             if (latest != null) {
                 val tempC = String.format("%.1f", latest.tempTenths / 10f)
-                tvExpBatteryInfo.text = "Pil: %${latest.level} • ${tempC}°C • ${latest.voltageMv} mV • ${latest.currentMa} mA"
+                val voltV = String.format("%.2f", latest.voltageMv / 1000f)
+                tvExpBatteryInfo.text = "Pil: %${latest.level} • ${tempC}°C • ${voltV}V • ${latest.currentMa} mA"
             }
         }
     }
@@ -366,14 +477,17 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 params.y = CapsulePrefs.getPosY(this)
                 windowManager.updateViewLayout(rootView, params)
             }
-            CapsulePrefs.KEY_CAP_WIDTH -> applyMiniWidth()
-            CapsulePrefs.KEY_AUTO_HIDE -> renderCapsule()
+            CapsulePrefs.KEY_CAP_WIDTH -> renderCapsule()
         }
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CHANNEL_ID, getString(R.string.notif_channel_name), NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel(CHANNEL_ID, getString(R.string.notif_channel_name), NotificationManager.IMPORTANCE_MIN).apply {
+                setShowBadge(false)
+                enableLights(false)
+                enableVibration(false)
+            }
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
     }
@@ -383,8 +497,10 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val stopIntent = PendingIntent.getService(this, 1, Intent(this, CapsuleService::class.java).apply { action = ACTION_STOP }, PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("PulseCapsule Aktif")
-            .setContentText("Sıfır yük modunda çalışıyor")
+            .setContentTitle("PulseCapsule")
+            .setContentText("Arka planda beklemede")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
             .setContentIntent(openIntent)
             .addAction(0, "Kapat", stopIntent)
             .setOngoing(true)

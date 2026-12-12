@@ -15,6 +15,7 @@ object CapsuleStateBus {
     @Volatile var notifExpiresAt: Long = 0L
 
     @Volatile var btDeviceName: String = ""
+    @Volatile var btBattery: Int = -1
     @Volatile var btExpiresAt: Long = 0L
 
     @Volatile var timerEndAt: Long = 0L

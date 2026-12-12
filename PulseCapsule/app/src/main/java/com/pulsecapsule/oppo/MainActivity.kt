@@ -14,6 +14,8 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import android.provider.Settings
 import android.view.View
@@ -24,9 +26,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.switchmaterial.SwitchMaterial
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
@@ -37,18 +39,29 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var tabSettings: View
 
     private lateinit var btnToggleCapsule: Button
+    private lateinit var tvTopStatus: TextView
     private lateinit var db: BatteryLogDb
+    private lateinit var statsAdapter: BatteryRowAdapter
 
     private var sensorManager: SensorManager? = null
     private var sensorsActive = false
+    private val sensorHandler = Handler(Looper.getMainLooper())
 
-    private var accStr = "-"
-    private var gyroStr = "-"
-    private var lightStr = "-"
-    private var magStr = "-"
-    private var stepStr = "-"
+    @Volatile private var accStr = "-"
+    @Volatile private var gyroStr = "-"
+    @Volatile private var lightStr = "-"
+    @Volatile private var magStr = "-"
+    @Volatile private var stepStr = "-"
 
     private var showSessions = false
+
+    private val sensorUiTicker = object : Runnable {
+        override fun run() {
+            if (!sensorsActive) return
+            renderSensorsDump()
+            sensorHandler.postDelayed(this, 450L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +75,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tabSensors = findViewById(R.id.tabSensors)
         tabSettings = findViewById(R.id.tabSettings)
         btnToggleCapsule = findViewById(R.id.btnToggleCapsule)
+        tvTopStatus = findViewById(R.id.tvTopStatus)
 
         setupTabs()
         setupCapsuleTab()
@@ -93,8 +107,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             tabSensors.visibility = if (idx == 2) View.VISIBLE else View.GONE
             tabSettings.visibility = if (idx == 3) View.VISIBLE else View.GONE
 
-            val active = 0xFF1DB954.toInt()
-            val inactive = 0xFF94A3B8.toInt()
+            val active = 0xFF22C55E.toInt()
+            val inactive = 0xFF9CA3AF.toInt()
             nav1.setTextColor(if (idx == 0) active else inactive)
             nav2.setTextColor(if (idx == 1) active else inactive)
             nav3.setTextColor(if (idx == 2) active else inactive)
@@ -117,6 +131,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (running) {
                 stopService(Intent(this, CapsuleService::class.java))
                 btnToggleCapsule.text = "Kapsülü Başlat"
+                tvTopStatus.text = "Hazır"
             } else {
                 if (!Settings.canDrawOverlays(this)) {
                     Toast.makeText(this, "Önce Ayarlar sekmesinden Üstte Gösterme iznini verin.", Toast.LENGTH_SHORT).show()
@@ -126,16 +141,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     action = CapsuleService.ACTION_START
                 })
                 btnToggleCapsule.text = "Kapsülü Durdur"
+                tvTopStatus.text = "Aktif"
             }
         }
-
-        val swHide = findViewById<SwitchMaterial>(R.id.switchAutoHide)
-        swHide.isChecked = CapsulePrefs.isAutoHide(this)
-        swHide.setOnCheckedChangeListener { _, checked -> CapsulePrefs.setAutoHide(this, checked) }
 
         val swNotif = findViewById<SwitchMaterial>(R.id.switchShowNotifs)
         swNotif.isChecked = CapsulePrefs.isShowNotifs(this)
         swNotif.setOnCheckedChangeListener { _, checked -> CapsulePrefs.setShowNotifs(this, checked) }
+
+        val swCancelSys = findViewById<SwitchMaterial>(R.id.switchCancelSysNotif)
+        swCancelSys.isChecked = CapsulePrefs.isCancelSysNotif(this)
+        swCancelSys.setOnCheckedChangeListener { _, checked -> CapsulePrefs.setCancelSysNotif(this, checked) }
 
         val seekX = findViewById<SeekBar>(R.id.seekPosX)
         val tvX = findViewById<TextView>(R.id.tvPosX)
@@ -145,33 +161,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val tvW = findViewById<TextView>(R.id.tvCapWidth)
 
         seekX.progress = CapsulePrefs.getPosX(this).coerceIn(0, 600)
-        tvX.text = "Yatay Konum (X): ${seekX.progress} px"
+        tvX.text = "Yatay (X): ${seekX.progress} px"
         seekX.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                tvX.text = "Yatay Konum (X): $p px"
+                tvX.text = "Yatay (X): $p px"
                 if (fromUser) CapsulePrefs.setPosX(this@MainActivity, p)
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
 
-        seekY.progress = CapsulePrefs.getPosY(this).coerceIn(0, 200)
-        tvY.text = "Dikey Konum (Y): ${seekY.progress} px"
+        seekY.progress = CapsulePrefs.getPosY(this).coerceIn(0, 160)
+        tvY.text = "Dikey (Y): ${seekY.progress} px"
         seekY.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                tvY.text = "Dikey Konum (Y): $p px"
+                tvY.text = "Dikey (Y): $p px"
                 if (fromUser) CapsulePrefs.setPosY(this@MainActivity, p)
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
 
-        seekW.progress = (CapsulePrefs.getCapWidthDp(this) - 110).coerceIn(0, 200)
-        tvW.text = "Kapsül Genişliği: ${110 + seekW.progress} dp"
+        seekW.progress = (CapsulePrefs.getCapWidthDp(this) - 120).coerceIn(0, 180)
+        tvW.text = "Genişlik: ${120 + seekW.progress} dp"
         seekW.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                val dp = 110 + p
-                tvW.text = "Kapsül Genişliği: $dp dp"
+                val dp = 120 + p
+                tvW.text = "Genişlik: $dp dp"
                 if (fromUser) CapsulePrefs.setCapWidthDp(this@MainActivity, dp)
             }
             override fun onStartTrackingTouch(s: SeekBar?) {}
@@ -179,18 +195,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
 
         findViewById<Button>(R.id.btnPresetOppo).setOnClickListener {
-            CapsulePrefs.setPosX(this, 24)
-            CapsulePrefs.setPosY(this, 12)
-            seekX.progress = 24
-            seekY.progress = 12
+            CapsulePrefs.setPosX(this, 16)
+            CapsulePrefs.setPosY(this, 8)
+            seekX.progress = 16
+            seekY.progress = 8
         }
 
         findViewById<Button>(R.id.btnPresetCenter).setOnClickListener {
             val centerX = (resources.displayMetrics.widthPixels / 2) - (CapsulePrefs.getCapWidthDp(this) * resources.displayMetrics.density / 2).toInt()
             CapsulePrefs.setPosX(this, centerX.coerceAtLeast(0))
-            CapsulePrefs.setPosY(this, 14)
+            CapsulePrefs.setPosY(this, 10)
             seekX.progress = centerX.coerceIn(0, 600)
-            seekY.progress = 14
+            seekY.progress = 10
         }
 
         findViewById<Button>(R.id.btnTimer5).setOnClickListener { startCapsuleTimer(5) }
@@ -211,6 +227,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun setupStatsTab() {
+        val recycler = findViewById<RecyclerView>(R.id.recyclerStats)
+        recycler.layoutManager = LinearLayoutManager(this)
+        statsAdapter = BatteryRowAdapter()
+        recycler.adapter = statsAdapter
+
         findViewById<Button>(R.id.btnFilterLogs).setOnClickListener {
             showSessions = false
             refreshStatsTable()
@@ -233,52 +254,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun refreshStatsTable() {
         val tvSummary = findViewById<TextView>(R.id.tvBatteryLiveSummary)
         val tvSub = findViewById<TextView>(R.id.tvBatterySubStats)
-        val tvHeader = findViewById<TextView>(R.id.tvTableHeader)
-        val tvRows = findViewById<TextView>(R.id.tvTableRows)
 
         val total = db.getEventCount()
-        val events = db.getRecentEvents(150)
+        val events = db.getRecentEvents(200)
         val latest = events.firstOrNull()
         if (latest != null) {
             val st = if (latest.isCharging) "Şarj Oluyor" else "Deşarj"
-            tvSummary.text = "Pil: %${latest.level} ($st) • ${latest.tempTenths / 10f}°C • ${latest.voltageMv} mV"
+            val voltV = String.format(Locale.US, "%.2fV", latest.voltageMv / 1000f)
+            tvSummary.text = "Pil: %${latest.level} ($st) • ${latest.tempTenths / 10f}°C • $voltV"
         } else {
             tvSummary.text = "Henüz pil kaydı yok (Kapsülü başlatın)"
         }
-        tvSub.text = "Veritabanında saklanan toplam kayıt: $total"
+        tvSub.text = "Saklanan toplam kayıt: $total"
 
-        val sdf = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
         if (!showSessions) {
-            tvHeader.text = "Tarih       | %   | Durum  | Sıcaklık | Akım"
-            if (events.isEmpty()) {
-                tvRows.text = "Henüz kayıt yok. Servis çalıştıkça pil %1 değiştikçe otomatik eklenecektir."
-                return
-            }
-            val sb = StringBuilder()
-            for (e in events) {
-                val d = sdf.format(Date(e.timestamp))
-                val st = if (e.isCharging) "Şarj  " else "Deşarj"
-                val t = String.format(Locale.US, "%4.1f°C", e.tempTenths / 10f)
-                sb.append(String.format("%-11s | %3d%%| %s | %s | %d mA\n", d, e.level, st, t, e.currentMa))
-            }
-            tvRows.text = sb.toString()
+            findViewById<TextView>(R.id.tvCol1).text = "Zaman"
+            findViewById<TextView>(R.id.tvCol2).text = "Durum"
+            findViewById<TextView>(R.id.tvCol3).text = "Pil"
+            findViewById<TextView>(R.id.tvCol4).text = "Isı"
+            findViewById<TextView>(R.id.tvCol5).text = "Güç"
+            statsAdapter.submitList(BatteryRowAdapter.fromEvents(events))
         } else {
-            tvHeader.text = "Başlangıç   | Bitiş | Dolum | Maks °C | Tip"
-            val sessions = db.getRecentSessions(60)
-            if (sessions.isEmpty()) {
-                tvRows.text = "Henüz tamamlanmış şarj oturumu yok."
-                return
-            }
-            val tFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val sb = StringBuilder()
-            for (s in sessions) {
-                val d = sdf.format(Date(s.startTime))
-                val e = tFmt.format(Date(s.endTime))
-                val gain = "+%${(s.endLevel - s.startLevel).coerceAtLeast(0)}"
-                val t = String.format(Locale.US, "%.1f°C", s.maxTempTenths / 10f)
-                sb.append(String.format("%-11s | %s | %4s  | %6s  | %s\n", d, e, gain, t, s.plugType))
-            }
-            tvRows.text = sb.toString()
+            findViewById<TextView>(R.id.tvCol1).text = "Başlangıç"
+            findViewById<TextView>(R.id.tvCol2).text = "Tip"
+            findViewById<TextView>(R.id.tvCol3).text = "Dolum"
+            findViewById<TextView>(R.id.tvCol4).text = "Maks"
+            findViewById<TextView>(R.id.tvCol5).text = "Süre"
+            statsAdapter.submitList(BatteryRowAdapter.fromSessions(db.getRecentSessions(60)))
         }
     }
 
@@ -294,67 +296,75 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             Sensor.TYPE_STEP_COUNTER
         ).forEach { type ->
             sm.getDefaultSensor(type)?.let {
-                sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+                sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
             }
         }
-        renderSensorsDump()
+        sensorHandler.removeCallbacks(sensorUiTicker)
+        sensorHandler.post(sensorUiTicker)
     }
 
     private fun stopSensors() {
         if (!sensorsActive) return
         sensorsActive = false
+        sensorHandler.removeCallbacks(sensorUiTicker)
         sensorManager?.unregisterListener(this)
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event == null) return
+        if (event == null || !sensorsActive) return
         when (event.sensor.type) {
-            Sensor.TYPE_ACCELEROMETER -> accStr = String.format(Locale.US, "X=%.2f Y=%.2f Z=%.2f", event.values[0], event.values[1], event.values[2])
-            Sensor.TYPE_GYROSCOPE -> gyroStr = String.format(Locale.US, "X=%.2f Y=%.2f Z=%.2f", event.values[0], event.values[1], event.values[2])
+            Sensor.TYPE_ACCELEROMETER -> accStr = String.format(Locale.US, "X %.2f   Y %.2f   Z %.2f", event.values[0], event.values[1], event.values[2])
+            Sensor.TYPE_GYROSCOPE -> gyroStr = String.format(Locale.US, "X %.2f   Y %.2f   Z %.2f", event.values[0], event.values[1], event.values[2])
             Sensor.TYPE_LIGHT -> lightStr = String.format(Locale.US, "%.1f lux", event.values[0])
-            Sensor.TYPE_MAGNETIC_FIELD -> magStr = String.format(Locale.US, "X=%.1f Y=%.1f Z=%.1f µT", event.values[0], event.values[1], event.values[2])
+            Sensor.TYPE_MAGNETIC_FIELD -> magStr = String.format(Locale.US, "X %.1f   Y %.1f   Z %.1f µT", event.values[0], event.values[1], event.values[2])
             Sensor.TYPE_STEP_COUNTER -> stepStr = "${event.values[0].toInt()} adım"
         }
-        renderSensorsDump()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun renderSensorsDump() {
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val mi = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(mi)
-        val availMb = mi.availMem / (1024 * 1024)
-        val totalMb = mi.totalMem / (1024 * 1024)
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            val availMb = mi.availMem / (1024 * 1024)
+            val totalMb = mi.totalMem / (1024 * 1024)
 
-        val stat = StatFs(Environment.getDataDirectory().path)
-        val freeGb = (stat.availableBytes / (1024.0 * 1024.0 * 1024.0))
-        val totalGb = (stat.totalBytes / (1024.0 * 1024.0 * 1024.0))
+            val stat = StatFs(Environment.getDataDirectory().path)
+            val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
+            val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
 
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        @Suppress("DEPRECATION")
-        val wi = wm.connectionInfo
-        val wifiStr = if (wi != null && wi.networkId != -1) {
-            "${wi.rssi} dBm (${wi.linkSpeed} Mbps)"
-        } else {
-            "Bağlı değil"
+            var wifiStr = "Bağlı değil"
+            try {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                val wi = wm.connectionInfo
+                if (wi != null && wi.networkId != -1) {
+                    wifiStr = "${wi.rssi} dBm (${wi.linkSpeed} Mbps)"
+                }
+            } catch (_: Exception) {}
+
+            val text = """
+                Bellek (RAM)
+                $availMb MB boş / $totalMb MB toplam
+
+                Depolama
+                ${String.format(Locale.US, "%.1f GB boş / %.1f GB toplam", freeGb, totalGb)}
+
+                Wi-Fi Sinyali
+                $wifiStr
+
+                İvmeölçer: $accStr
+                Jiroskop: $gyroStr
+                Ortam Işığı: $lightStr
+                Manyetometre: $magStr
+                Adım Sayacı: $stepStr
+            """.trimIndent()
+
+            findViewById<TextView>(R.id.tvSensorsDump).text = text
+        } catch (_: Exception) {
         }
-
-        val text = """
-            [BELLEK & DEPOLAMA]
-            RAM Boş / Toplam : $availMb MB / $totalMb MB
-            Depolama Boş     : ${String.format(Locale.US, "%.1f GB / %.1f GB", freeGb, totalGb)}
-            Wi-Fi Sinyali    : $wifiStr
-
-            [FİZİKSEL SENSÖRLER]
-            İvmeölçer        : $accStr
-            Jiroskop         : $gyroStr
-            Ortam Işığı      : $lightStr
-            Manyetometre     : $magStr
-            Adım Sayacı      : $stepStr
-        """.trimIndent()
-
-        findViewById<TextView>(R.id.tvSensorsDump).text = text
     }
 
     private fun setupSettingsTab() {
@@ -381,6 +391,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun refreshButtonAndPerms() {
         val running = CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)
         btnToggleCapsule.text = if (running) "Kapsülü Durdur" else "Kapsülü Başlat"
+        tvTopStatus.text = if (running) "Aktif" else "Hazır"
 
         val ov = Settings.canDrawOverlays(this)
         val nl = (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
@@ -389,6 +400,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<TextView>(R.id.tvPermStatusAll).text =
             "1. Üstte Gösterme: ${if (ov) "✅ Verildi" else "⚠️ Gerekli"}\n" +
             "2. Bildirim Erişimi (Spotify/Mesaj): ${if (nl) "✅ Verildi" else "⚠️ Önerilir"}\n" +
-            "3. Kamera / El Feneri: ${if (cam) "✅ Verildi" else "İsteğe Bağlı"}"
+            "3. El Feneri / Kamera: ${if (cam) "✅ Verildi" else "İsteğe Bağlı"}"
     }
 }

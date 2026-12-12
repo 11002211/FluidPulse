@@ -45,8 +45,15 @@ class CapsuleNotificationListener : NotificationListenerService() {
             if (title.isNotEmpty() || text.isNotEmpty()) {
                 CapsuleStateBus.notifTitle = title
                 CapsuleStateBus.notifText = text
-                CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + 5000L
+                CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + 5500L
                 CapsuleStateBus.notifyChanged()
+
+                if (CapsulePrefs.isCancelSysNotif(this) && CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)) {
+                    try {
+                        cancelNotification(sbn.key)
+                    } catch (_: Exception) {
+                    }
+                }
             }
         }
     }

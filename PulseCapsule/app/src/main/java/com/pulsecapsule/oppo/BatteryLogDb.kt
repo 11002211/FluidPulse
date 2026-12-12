@@ -91,7 +91,7 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context, "pulsecapsule_s
         }
     }
 
-    fun getRecentEvents(limit: Int = 150): List<BatteryEventRow> {
+    fun getRecentEvents(limit: Int = 200): List<BatteryEventRow> {
         val list = mutableListOf<BatteryEventRow>()
         readableDatabase.rawQuery(
             "SELECT ts, level, is_charging, temp_tenths, voltage_mv, current_ma FROM battery_events ORDER BY ts DESC LIMIT ?",

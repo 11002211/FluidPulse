@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">PulseCapsule</string>
-    <string name="notif_channel_name">Dinamik Kapsül Servisi</string>
+    <string name="notif_channel_name">Kapsül Arka Plan Servisi</string>
 </resources>
