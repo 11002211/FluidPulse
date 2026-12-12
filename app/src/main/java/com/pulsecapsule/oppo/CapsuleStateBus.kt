@@ -1,5 +1,6 @@
 package com.pulsecapsule.oppo
 
+import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.media.session.MediaController
 
@@ -12,6 +13,8 @@ object CapsuleStateBus {
 
     @Volatile var notifTitle: String = ""
     @Volatile var notifText: String = ""
+    @Volatile var notifPkg: String = ""
+    @Volatile var notifIntent: PendingIntent? = null
     @Volatile var notifExpiresAt: Long = 0L
 
     @Volatile var btDeviceName: String = ""
@@ -21,9 +24,9 @@ object CapsuleStateBus {
     @Volatile var timerEndAt: Long = 0L
     @Volatile var isTorchOn: Boolean = false
 
-    @Volatile var onStateChanged: (() -> Unit)? = null
+    @Volatile var onStateChanged: ((Boolean) -> Unit)? = null
 
-    fun notifyChanged() {
-        onStateChanged?.invoke()
+    fun notifyChanged(triggerReveal: Boolean = true) {
+        onStateChanged?.invoke(triggerReveal)
     }
 }

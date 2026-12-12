@@ -6,7 +6,6 @@
     android:background="#0E1116"
     android:orientation="vertical">
 
-    <!-- Sade Üst Başlık -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -124,10 +123,31 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Dokunma Alanını Göster (Hizalama İçin)"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchPreviewTouch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Kamera Deliği Konumlandırma -->
+                <!-- Animasyon ve Süre Ayarları -->
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -147,7 +167,64 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Kamera Deliği Hizalama"
+                            android:text="Animasyon &amp; Şeffaflaşma"
+                            android:textColor="#F8FAFC"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvAutoHideSec"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Otomatik Şeffaflaşma Süresi: 5 sn"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <SeekBar
+                            android:id="@+id/seekAutoHide"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="12" />
+
+                        <TextView
+                            android:id="@+id/tvAnimSpeed"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Animasyon Hızı: Dengeli (520 ms)"
+                            android:textColor="#9CA3AF"
+                            android:textSize="12sp" />
+
+                        <SeekBar
+                            android:id="@+id/seekAnimSpeed"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="2" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Kamera Altı Konumlandırma -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:cardBackgroundColor="#161B22"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="#252B36"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Kamera Altı Konumlandırma"
                             android:textColor="#F8FAFC"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -165,7 +242,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="6dp"
                                 android:layout_weight="1"
-                                android:text="Oppo A54 (Sol Üst)"
+                                android:text="Oppo A54 (Kamera Altı)"
                                 android:textColor="#E2E8F0"
                                 android:textSize="11sp"
                                 app:strokeColor="#303846" />
@@ -203,7 +280,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Dikey (Y): 8 px"
+                            android:text="Dikey (Y): 6 px"
                             android:textColor="#9CA3AF"
                             android:textSize="12sp" />
 
@@ -218,7 +295,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Genişlik: 175 dp"
+                            android:text="Genişlik: 180 dp"
                             android:textColor="#9CA3AF"
                             android:textSize="12sp" />
 
@@ -482,7 +559,7 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <!-- SEKME 3: SENSÖRLER (Donma/Çökme Giderildi) -->
+        <!-- SEKME 3: SENSÖRLER -->
         <ScrollView
             android:id="@+id/tabSensors"
             android:layout_width="match_parent"

@@ -153,6 +153,38 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         swCancelSys.isChecked = CapsulePrefs.isCancelSysNotif(this)
         swCancelSys.setOnCheckedChangeListener { _, checked -> CapsulePrefs.setCancelSysNotif(this, checked) }
 
+        val swPreview = findViewById<SwitchMaterial>(R.id.switchPreviewTouch)
+        swPreview.isChecked = CapsulePrefs.isPreviewTouch(this)
+        swPreview.setOnCheckedChangeListener { _, checked -> CapsulePrefs.setPreviewTouch(this, checked) }
+
+        val seekAutoHide = findViewById<SeekBar>(R.id.seekAutoHide)
+        val tvAutoHide = findViewById<TextView>(R.id.tvAutoHideSec)
+        val curHide = CapsulePrefs.getAutoHideSec(this).coerceIn(0, 12)
+        seekAutoHide.progress = curHide
+        tvAutoHide.text = if (curHide == 0) "Otomatik Şeffaflaşma: Sürekli Açık" else "Otomatik Şeffaflaşma Süresi: $curHide sn"
+        seekAutoHide.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                tvAutoHide.text = if (p == 0) "Otomatik Şeffaflaşma: Sürekli Açık" else "Otomatik Şeffaflaşma Süresi: $p sn"
+                if (fromUser) CapsulePrefs.setAutoHideSec(this@MainActivity, p)
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+
+        val seekAnimSpeed = findViewById<SeekBar>(R.id.seekAnimSpeed)
+        val tvAnimSpeed = findViewById<TextView>(R.id.tvAnimSpeed)
+        val curSpeed = CapsulePrefs.getAnimSpeed(this).coerceIn(0, 2)
+        seekAnimSpeed.progress = curSpeed
+        tvAnimSpeed.text = animSpeedLabel(curSpeed)
+        seekAnimSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                tvAnimSpeed.text = animSpeedLabel(p)
+                if (fromUser) CapsulePrefs.setAnimSpeed(this@MainActivity, p)
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+
         val seekX = findViewById<SeekBar>(R.id.seekPosX)
         val tvX = findViewById<TextView>(R.id.tvPosX)
         val seekY = findViewById<SeekBar>(R.id.seekPosY)
@@ -196,25 +228,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         findViewById<Button>(R.id.btnPresetOppo).setOnClickListener {
             CapsulePrefs.setPosX(this, 16)
-            CapsulePrefs.setPosY(this, 8)
+            CapsulePrefs.setPosY(this, 6)
             seekX.progress = 16
-            seekY.progress = 8
+            seekY.progress = 6
         }
 
         findViewById<Button>(R.id.btnPresetCenter).setOnClickListener {
             val centerX = (resources.displayMetrics.widthPixels / 2) - (CapsulePrefs.getCapWidthDp(this) * resources.displayMetrics.density / 2).toInt()
             CapsulePrefs.setPosX(this, centerX.coerceAtLeast(0))
-            CapsulePrefs.setPosY(this, 10)
+            CapsulePrefs.setPosY(this, 6)
             seekX.progress = centerX.coerceIn(0, 600)
-            seekY.progress = 10
+            seekY.progress = 6
         }
 
         findViewById<Button>(R.id.btnTimer5).setOnClickListener { startCapsuleTimer(5) }
         findViewById<Button>(R.id.btnTimer25).setOnClickListener { startCapsuleTimer(25) }
         findViewById<Button>(R.id.btnTimerStop).setOnClickListener {
             CapsuleStateBus.timerEndAt = 0L
-            CapsuleStateBus.notifyChanged()
+            CapsuleStateBus.notifyChanged(false)
         }
+    }
+
+    private fun animSpeedLabel(v: Int): String = when (v) {
+        0 -> "Animasyon Hızı: Hızlı (320 ms)"
+        2 -> "Animasyon Hızı: Yavaş & Gösterişli (700 ms)"
+        else -> "Animasyon Hızı: Dengeli (520 ms)"
     }
 
     private fun startCapsuleTimer(minutes: Int) {
@@ -222,7 +260,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)) {
             ContextCompat.startForegroundService(this, Intent(this, CapsuleService::class.java))
         }
-        CapsuleStateBus.notifyChanged()
+        CapsuleStateBus.notifyChanged(true)
         Toast.makeText(this, "$minutes dakikalık sayaç başlatıldı.", Toast.LENGTH_SHORT).show()
     }
 

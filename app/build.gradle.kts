@@ -11,8 +11,8 @@ android {
         applicationId = "com.pulsecapsule.oppo"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0-oppo-a54"
+        versionCode = 3
+        versionName = "2.1-oppo-a54"
     }
 
     buildTypes {

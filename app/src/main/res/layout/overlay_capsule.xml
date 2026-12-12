@@ -3,51 +3,45 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/capsuleRoot"
     android:layout_width="wrap_content"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <!-- 1. BOŞTA NOKTA MODU (Kamera Deliği Üstünde) -->
-    <LinearLayout
+    <!-- 1. GÖRÜNMEZ (ŞEFFAF) DOKUNMA ALANI -->
+    <FrameLayout
         android:id="@+id/layoutDot"
-        android:layout_width="34dp"
-        android:layout_height="30dp"
-        android:background="@drawable/bg_capsule_dot"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:visibility="gone">
-
-        <View
-            android:id="@+id/viewDotIndicator"
-            android:layout_width="6dp"
-            android:layout_height="6dp"
-            android:background="#22C55E" />
-    </LinearLayout>
+        android:layout_width="46dp"
+        android:layout_height="38dp"
+        android:background="@drawable/bg_capsule_dot_invisible"
+        android:visibility="visible" />
 
     <!-- 2. MİNİ / DİKDÖRTGEN KAPSÜL (Akıllı Boyutlandırmalı) -->
     <LinearLayout
         android:id="@+id/layoutMini"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:minWidth="148dp"
-        android:minHeight="32dp"
+        android:minWidth="156dp"
+        android:minHeight="36dp"
         android:background="@drawable/bg_capsule_pill"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="5dp">
+        android:paddingStart="9dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
 
         <ImageView
             android:id="@+id/imgMiniIcon"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:scaleType="centerCrop"
             android:src="@android:drawable/ic_media_play" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="7dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -59,7 +53,7 @@
                 android:maxLines="1"
                 android:text="PulseCapsule"
                 android:textColor="#F8FAFC"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -70,7 +64,7 @@
                 android:maxLines="3"
                 android:text=""
                 android:textColor="#CBD5E1"
-                android:textSize="10sp"
+                android:textSize="10.5sp"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -81,14 +75,14 @@
             android:layout_marginStart="6dp"
             android:text=""
             android:textColor="#22C55E"
-            android:textSize="10sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <!-- 3. GENİŞLETİLMİŞ KAPSÜL -->
     <LinearLayout
         android:id="@+id/layoutExpanded"
-        android:layout_width="316dp"
+        android:layout_width="318dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_capsule_expanded"
         android:orientation="vertical"

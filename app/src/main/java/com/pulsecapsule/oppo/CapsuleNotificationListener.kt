@@ -45,8 +45,11 @@ class CapsuleNotificationListener : NotificationListenerService() {
             if (title.isNotEmpty() || text.isNotEmpty()) {
                 CapsuleStateBus.notifTitle = title
                 CapsuleStateBus.notifText = text
-                CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + 5500L
-                CapsuleStateBus.notifyChanged()
+                CapsuleStateBus.notifPkg = pkg
+                CapsuleStateBus.notifIntent = sbn.notification?.contentIntent
+                val hideMs = (CapsulePrefs.getAutoHideSec(this).coerceAtLeast(3)) * 1000L
+                CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + hideMs
+                CapsuleStateBus.notifyChanged(true)
 
                 if (CapsulePrefs.isCancelSysNotif(this) && CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)) {
                     try {
@@ -78,9 +81,10 @@ class CapsuleNotificationListener : NotificationListenerService() {
 
         private fun updateFromControllers(controllers: List<MediaController>?) {
             if (controllers.isNullOrEmpty()) {
+                val wasPlaying = CapsuleStateBus.isPlaying
                 CapsuleStateBus.isPlaying = false
                 CapsuleStateBus.activeController = null
-                CapsuleStateBus.notifyChanged()
+                CapsuleStateBus.notifyChanged(wasPlaying)
                 return
             }
             val ctrl = controllers.firstOrNull { it.packageName == "com.spotify.music" }
@@ -89,20 +93,27 @@ class CapsuleNotificationListener : NotificationListenerService() {
             if (ctrl == null) {
                 CapsuleStateBus.isPlaying = false
                 CapsuleStateBus.activeController = null
-                CapsuleStateBus.notifyChanged()
+                CapsuleStateBus.notifyChanged(false)
                 return
             }
 
+            val prevTitle = CapsuleStateBus.trackTitle
+            val prevPlaying = CapsuleStateBus.isPlaying
+            val nowPlaying = ctrl.playbackState?.state == PlaybackState.STATE_PLAYING
+
             CapsuleStateBus.activeController = ctrl
-            CapsuleStateBus.isPlaying = ctrl.playbackState?.state == PlaybackState.STATE_PLAYING
+            CapsuleStateBus.isPlaying = nowPlaying
             val meta = ctrl.metadata
+            var newTitle = prevTitle
             if (meta != null) {
-                CapsuleStateBus.trackTitle = meta.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                newTitle = meta.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                CapsuleStateBus.trackTitle = newTitle
                 CapsuleStateBus.trackArtist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
                 CapsuleStateBus.albumArt = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                     ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
             }
-            CapsuleStateBus.notifyChanged()
+            val changed = (newTitle != prevTitle && newTitle.isNotEmpty()) || (nowPlaying && !prevPlaying)
+            CapsuleStateBus.notifyChanged(changed)
         }
     }
 }
