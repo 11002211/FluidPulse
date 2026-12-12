@@ -26,6 +26,7 @@ class FluidOverlayService : Service(), SharedPreferences.OnSharedPreferenceChang
         const val ACTION_START = "com.fluidoverlay.spotify.START"
         const val ACTION_STOP = "com.fluidoverlay.spotify.STOP"
         const val ACTION_TOGGLE_LOCK = "com.fluidoverlay.spotify.TOGGLE_LOCK"
+        const val ACTION_CENTER = "com.fluidoverlay.spotify.CENTER"
         private const val CHANNEL_ID = "fluid_overlay_channel"
         private const val NOTIF_ID = 4054
     }
@@ -44,7 +45,12 @@ class FluidOverlayService : Service(), SharedPreferences.OnSharedPreferenceChang
             if (!isRunning) return
             glView.requestRender()
             val playing = audioAnalyzer.checkPlaying()
-            val fps = if (playing) OverlayPrefs.getTargetFps(this@FluidOverlayService) else 12
+            val autoSleep = OverlayPrefs.isAutoSleep(this@FluidOverlayService)
+            val fps = if (playing || !autoSleep) {
+                OverlayPrefs.getTargetFps(this@FluidOverlayService)
+            } else {
+                12
+            }
             handler.postDelayed(this, (1000L / fps).coerceAtLeast(16L))
         }
     }
@@ -147,6 +153,14 @@ class FluidOverlayService : Service(), SharedPreferences.OnSharedPreferenceChang
             ACTION_TOGGLE_LOCK -> {
                 val next = !OverlayPrefs.isTouchThrough(this)
                 OverlayPrefs.setTouchThrough(this, next)
+            }
+            ACTION_CENTER -> {
+                val dm = resources.displayMetrics
+                val sizePx = dpToPx(OverlayPrefs.getSizeDp(this))
+                params.x = (dm.widthPixels - sizePx) / 2
+                params.y = (dm.heightPixels - sizePx) / 2
+                OverlayPrefs.setPos(this, params.x, params.y)
+                windowManager.updateViewLayout(glView, params)
             }
         }
         return START_STICKY
