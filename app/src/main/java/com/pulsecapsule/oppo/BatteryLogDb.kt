@@ -44,7 +44,7 @@ data class BatteryHealthReport(
     val estTimeText: String
 )
 
-class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pulse_battery_v3.db", null, 4) {
+class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pulse_battery_v3.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -96,9 +96,33 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 3) {
+        if (oldVersion < 5) {
+            db.execSQL("DROP TABLE IF EXISTS charge_sessions")
             db.execSQL("DROP TABLE IF EXISTS remote_summary")
             db.execSQL("DROP TABLE IF EXISTS remote_events")
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS battery_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    level INTEGER NOT NULL,
+                    is_charging INTEGER NOT NULL,
+                    temp_tenths INTEGER NOT NULL,
+                    voltage_mv INTEGER NOT NULL,
+                    current_ma INTEGER NOT NULL
+                )
+            """)
+            db.execSQL("""
+                CREATE TABLE charge_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    start_ts INTEGER NOT NULL,
+                    end_ts INTEGER NOT NULL,
+                    start_level INTEGER NOT NULL,
+                    end_level INTEGER NOT NULL,
+                    max_temp INTEGER NOT NULL,
+                    plug_type TEXT NOT NULL,
+                    avg_watt_tenths INTEGER NOT NULL
+                )
+            """)
             db.execSQL("""
                 CREATE TABLE remote_summary (
                     id INTEGER PRIMARY KEY,
