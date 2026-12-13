@@ -18,7 +18,7 @@ import android.service.notification.StatusBarNotification
 class CapsuleNotificationListener : NotificationListenerService() {
 
     private var sessionManager: MediaSessionManager? = null
-    private val otpRegex = Regex("\\b(\\d{4,8})\\b")\\b")
+    private val otpRegex = Regex("\\b(\\d{4,8})\\b")
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
         updateFromControllers(list)
