@@ -1,12 +1,12 @@
 <resources>
     <style name="Theme.PulseCapsule" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#3B82F6</item>
-        <item name="colorPrimaryVariant">#2563EB</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#9CA3AF</item>
-        <item name="android:statusBarColor">#0B0D11</item>
-        <item name="android:navigationBarColor">#12151C</item>
-        <item name="android:windowBackground">#0B0D11</item>
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryVariant">@color/colorPrimaryVariant</item>
+        <item name="colorOnPrimary">@color/colorOnPrimary</item>
+        <item name="colorSecondary">@color/colorTextSecondary</item>
+        <item name="android:statusBarColor">@color/colorBackground</item>
+        <item name="android:navigationBarColor">@color/colorSurface</item>
+        <item name="android:windowBackground">@color/colorBackground</item>
     </style>
 
     <style name="Theme.PulseCapsule.FullScreen" parent="Theme.PulseCapsule">
@@ -17,8 +17,8 @@
     </style>
 
     <style name="Theme.PulseCapsule.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog">
-        <item name="colorPrimary">#3B82F6</item>
-        <item name="android:windowBackground">#12151C</item>
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="android:windowBackground">@color/colorSurface</item>
     </style>
 
     <style name="ShapeAppearanceOverlay.PulseCapsule.MiniArt" parent="">

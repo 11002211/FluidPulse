@@ -30,9 +30,11 @@ object LanTransfer {
                 val t0 = System.currentTimeMillis()
                 val tcp = Socket()
                 tcp.connect(InetSocketAddress(ip, LocalLanSync.TCP_PORT), 2500)
+                tcp.soTimeout = 5000
                 val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
                 val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
-                dos.writeUTF(payload.toString())
+                val signed = LocalLanSync.signRequest(ctx, payload)
+                dos.writeUTF(signed.toString())
                 dos.flush()
                 val resp = dis.readUTF()
                 tcp.close()
@@ -110,16 +112,23 @@ object LanTransfer {
                 return
             }
             val tcp = Socket()
+            if (size <= 0L || size > 100L * 1024L * 1024L) {
+                ins.close()
+                onDone(false, "Dosya boyutu geçersiz veya 100 MB sınırını aşıyor.")
+                return
+            }
             tcp.connect(InetSocketAddress(ip, LocalLanSync.TCP_PORT), 3500)
+            tcp.soTimeout = 10_000
             val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
             val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
-            dos.writeUTF(
+            val header = LocalLanSync.signRequest(
+                ctx,
                 JSONObject()
                     .put("cmd", "FILE_TRANSFER")
                     .put("fileName", fileName)
                     .put("size", size)
-                    .toString()
             )
+            dos.writeUTF(header.toString())
             val buf = ByteArray(8192)
             ins.use { input ->
                 while (true) {

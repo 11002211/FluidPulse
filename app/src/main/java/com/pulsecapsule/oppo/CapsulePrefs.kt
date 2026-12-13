@@ -61,6 +61,9 @@ object CapsulePrefs {
     const val KEY_TIMELINE_JSON = "timeline_json"
     const val KEY_DRAG_MODE = "drag_position_mode"
     const val KEY_MANUAL_PEER_IP = "manual_peer_ip"
+    const val KEY_LAN_PAIR_KEY = "lan_pair_key"
+    const val KEY_LAN_ALLOW_REMOTE = "lan_allow_remote"
+    const val KEY_LAN_ALLOW_FILES = "lan_allow_files"
 
     fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -305,6 +308,10 @@ object CapsulePrefs {
         return out
     }
 
+    fun clearTimeline(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_TIMELINE_JSON).apply()
+    }
+
     fun exportAllToJson(ctx: Context): String {
         val obj = JSONObject()
         for ((k, v) in prefs(ctx).all) {
@@ -333,4 +340,20 @@ object CapsulePrefs {
             false
         }
     }
+
+    fun getLanPairKey(ctx: Context): String {
+        val cur = safeStr(ctx, KEY_LAN_PAIR_KEY, "").trim()
+        if (cur.length >= 4) return cur
+        val gen = (100000 + kotlin.math.abs(getDeviceUuid(ctx).hashCode()) % 900000).toString()
+        prefs(ctx).edit().putString(KEY_LAN_PAIR_KEY, gen).apply()
+        return gen
+    }
+    fun setLanPairKey(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_LAN_PAIR_KEY, v.trim()).apply()
+
+    fun isLanAllowRemote(ctx: Context) = safeBool(ctx, KEY_LAN_ALLOW_REMOTE, true)
+    fun setLanAllowRemote(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_ALLOW_REMOTE, v).apply()
+
+    fun isLanAllowFiles(ctx: Context) = safeBool(ctx, KEY_LAN_ALLOW_FILES, true)
+    fun setLanAllowFiles(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_ALLOW_FILES, v).apply()
+
 }

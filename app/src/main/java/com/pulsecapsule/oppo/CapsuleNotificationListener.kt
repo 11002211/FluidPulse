@@ -21,7 +21,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
     private val otpRegex = Regex("\\b(\\d{4,8})\\b")
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
-        updateFromControllers(list)
+        updateFromControllers(list, applicationContext)
     }
 
     override fun onListenerConnected() {
@@ -30,7 +30,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             sessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
             val comp = ComponentName(this, CapsuleNotificationListener::class.java)
             sessionManager?.addOnActiveSessionsChangedListener(sessionsListener, comp)
-            updateFromControllers(sessionManager?.getActiveSessions(comp))
+            updateFromControllers(sessionManager?.getActiveSessions(comp), applicationContext)
         } catch (_: Exception) {}
     }
 
@@ -53,6 +53,9 @@ class CapsuleNotificationListener : NotificationListenerService() {
             return
         }
 
+        // Odak / Çizim Modu: Sadece Müzik + Pil (arama, canlı etkinlik ve bildirimler bastırılır)
+        if (CapsulePrefs.isFocusMode(this)) return
+
         val notif = sbn.notification ?: return
         val extras = notif.extras ?: return
 
@@ -68,15 +71,21 @@ class CapsuleNotificationListener : NotificationListenerService() {
         }
 
         // Canlı Etkinlik (Live Activities): Navigasyon, Kurye, Ses Kaydı
-        val liveType = detectLiveActivityType(pkg, extras)
+        val liveType = detectLiveActivityType(pkg, notif, extras, sbn.isOngoing)
         if (liveType > 0) {
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "Canlı Etkinlik"
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+            val key = sbn.key ?: pkg
+            val changed = CapsuleStateBus.liveActivityKey != key ||
+                CapsuleStateBus.liveActivityTitle != title ||
+                CapsuleStateBus.liveActivitySub != text
+            val ttlMs = if (sbn.isOngoing || notif.category == Notification.CATEGORY_NAVIGATION) 120_000L else 15_000L
+            CapsuleStateBus.liveActivityKey = key
             CapsuleStateBus.liveActivityType = liveType
             CapsuleStateBus.liveActivityTitle = title
             CapsuleStateBus.liveActivitySub = text
-            CapsuleStateBus.liveActivityExpiresAt = System.currentTimeMillis() + 9000L
-            CapsuleStateBus.notifyChanged(triggerReveal = true)
+            CapsuleStateBus.liveActivityExpiresAt = System.currentTimeMillis() + ttlMs
+            CapsuleStateBus.notifyChanged(triggerReveal = changed)
             return
         }
 
@@ -94,9 +103,10 @@ class CapsuleNotificationListener : NotificationListenerService() {
         if (!isTransportOrMedia && isDownloadPkg && pMax > 0 && pCur in 0..pMax) {
             val pct = ((pCur * 100f) / pMax).toInt().coerceIn(0, 100)
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "İndiriliyor"
+            CapsuleStateBus.downloadKey = sbn.key ?: pkg
             CapsuleStateBus.downloadTitle = title
             CapsuleStateBus.downloadProgress = pct
-            CapsuleStateBus.downloadExpiresAt = System.currentTimeMillis() + 4500L
+            CapsuleStateBus.downloadExpiresAt = System.currentTimeMillis() + 12_000L
             CapsuleStateBus.notifyChanged(triggerReveal = true)
             return
         }
@@ -118,14 +128,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             if (rawTitle.isEmpty() && rawText.isEmpty()) return
 
             // Akıllı Kod (OTP) Yakalayıcı (Deneysel)
-            var foundOtp = ""
-            if (CapsulePrefs.isSmartOtpEnabled(this)) {
-                val combined = "$rawTitle $rawText"
-                val lower = combined.lowercase()
-                if (lower.contains("kod") || lower.contains("şifre") || lower.contains("onay") || lower.contains("otp") || lower.contains("code")) {
-                    foundOtp = otpRegex.find(combined)?.groupValues?.getOrNull(1) ?: ""
-                }
-            }
+            val foundOtp = if (CapsulePrefs.isSmartOtpEnabled(this)) extractOtpCode(rawTitle, rawText) else ""
             if (foundOtp.isNotEmpty()) {
                 CapsuleStateBus.otpCode = foundOtp
                 CapsuleStateBus.otpExpiresAt = System.currentTimeMillis() + 10_000L
@@ -139,8 +142,18 @@ class CapsuleNotificationListener : NotificationListenerService() {
             val isVip = vipKeys.any { combinedLower.contains(it) }
 
             val masked = CapsulePrefs.isPrivacyMask(this) && !isVip
-            val showTitle = if (foundOtp.isNotEmpty()) "Doğrulama Kodu: $foundOtp" else if (masked) appShortName(pkg) else rawTitle
-            val showText = if (foundOtp.isNotEmpty()) "Kopyalamak için dokunun" else if (masked) "Yeni Bildirim" else rawText
+            val showTitle = when {
+                foundOtp.isNotEmpty() && masked -> "${appShortName(pkg)} • Doğrulama Kodu"
+                foundOtp.isNotEmpty() -> "Doğrulama Kodu: $foundOtp"
+                masked -> appShortName(pkg)
+                else -> rawTitle
+            }
+            val showText = when {
+                foundOtp.isNotEmpty() && masked -> "Gizlilik aktif • Kopyalamak için dokunun"
+                foundOtp.isNotEmpty() -> "Kopyalamak için dokunun"
+                masked -> "Yeni Bildirim"
+                else -> rawText
+            }
 
             val baseHideMs = (CapsulePrefs.getAutoHideSec(this).coerceAtLeast(3)) * 1000L
             val hideMs = if (isVip || foundOtp.isNotEmpty()) baseHideMs * 2 else baseHideMs
@@ -154,24 +167,95 @@ class CapsuleNotificationListener : NotificationListenerService() {
             CapsuleStateBus.notifIntent = notif.contentIntent
             CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + hideMs
 
-            CapsulePrefs.appendTimeline(this, if (isVip) "VIP" else appShortName(pkg), showTitle)
+            if (foundOtp.isEmpty()) {
+                CapsulePrefs.appendTimeline(this, if (isVip) "VIP" else appShortName(pkg), showTitle)
+            }
             CapsuleStateBus.notifyChanged(triggerReveal = true)
 
-            if (CapsulePrefs.isCancelSysNotif(this) && CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)) {
-                try { cancelNotification(sbn.key) } catch (_: Exception) {}
-            }
+
         }
     }
 
-    private fun detectLiveActivityType(pkg: String, extras: android.os.Bundle): Int {
+    private fun extractOtpCode(title: String, text: String): String {
+        val combined = "$title $text"
+        val lower = combined.lowercase()
+        val strongKeys = listOf(
+            "doğrulama kodu", "onay kodu", "giriş kodu", "tek kullanımlık",
+            "verification code", "security code", "passcode", "otp",
+            "kodunuz", "kodu:", "code:", "şifreniz", "şifre:"
+        )
+        val weakKeys = listOf("kod", "şifre", "onay", "code", "pin")
+        val hasStrong = strongKeys.any { lower.contains(it) }
+        val hasWeak = weakKeys.any { lower.contains(it) }
+        if (!hasStrong && !hasWeak) return ""
+
+        val matches = otpRegex.findAll(combined)
+        for (m in matches) {
+            val code = m.groupValues.getOrNull(1) ?: continue
+            val start = m.range.first
+            val end = m.range.last + 1
+            val prevChar = if (start > 0) combined[start - 1] else ' '
+            val nextChar = if (end < combined.length) combined[end] else ' '
+            if (prevChar in charArrayOf(':', '.', '/', '₺', '$', '€', '#') ||
+                nextChar in charArrayOf(':', '.', '/', '₺', '$', '€', '%')) {
+                continue
+            }
+            val afterSlice = combined.substring(end, (end + 6).coerceAtMost(combined.length)).lowercase().trimStart()
+            if (afterSlice.startsWith("tl") || afterSlice.startsWith("try") ||
+                afterSlice.startsWith("usd") || afterSlice.startsWith("eur") ||
+                afterSlice.startsWith("adet")) {
+                continue
+            }
+            val asInt = code.toIntOrNull()
+            if (!hasStrong && code.length == 4 && asInt != null && asInt in 1990..2035) {
+                continue
+            }
+            return code
+        }
+        return ""
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        val key = sbn?.key ?: return
+        var dirty = false
+        if (key == CapsuleStateBus.liveActivityKey) {
+            CapsuleStateBus.liveActivityKey = ""
+            CapsuleStateBus.liveActivityType = 0
+            CapsuleStateBus.liveActivityTitle = ""
+            CapsuleStateBus.liveActivitySub = ""
+            CapsuleStateBus.liveActivityExpiresAt = 0L
+            dirty = true
+        }
+        if (key == CapsuleStateBus.downloadKey) {
+            CapsuleStateBus.downloadKey = ""
+            CapsuleStateBus.downloadTitle = ""
+            CapsuleStateBus.downloadProgress = -1
+            CapsuleStateBus.downloadExpiresAt = 0L
+            dirty = true
+        }
+        if (dirty) {
+            CapsuleStateBus.notifyChanged(triggerReveal = false)
+        }
+    }
+
+    private fun detectLiveActivityType(pkg: String, notif: Notification, extras: android.os.Bundle, isOngoing: Boolean): Int {
         val p = pkg.lowercase()
         val txt = "${extras.getCharSequence(Notification.EXTRA_TITLE) ?: ""} ${extras.getCharSequence(Notification.EXTRA_TEXT) ?: ""}".lowercase()
-        return when {
-            p.contains("maps") || p.contains("yandex") || p.contains("waze") -> 1
-            p.contains("yemeksepeti") || p.contains("getir") || p.contains("trendyol") || txt.contains("kurye") -> 2
-            p.contains("recorder") || txt.contains("ses kaydı") || txt.contains("recording") -> 3
-            else -> 0
-        }
+        val isNav = notif.category == Notification.CATEGORY_NAVIGATION ||
+            p.contains("maps") || p.contains("yandex") || p.contains("waze") || p.contains("navi")
+        if (isNav) return 1
+
+        val isDeliveryPkg = p.contains("yemeksepeti") || p.contains("getir") || p.contains("trendyol") ||
+            p.contains("migros") || p.contains("banabi")
+        val hasDeliveryStatus = txt.contains("kurye yolda") || txt.contains("siparişiniz yolda") ||
+            txt.contains("yola çıktı") || txt.contains("teslimat") || txt.contains("kapınızda")
+        if (isDeliveryPkg || (isOngoing && hasDeliveryStatus)) return 2
+
+        val isRecorder = isOngoing && (p.contains("recorder") || p.contains("soundrecorder") ||
+            txt.contains("ses kaydı") || txt.contains("recording"))
+        if (isRecorder) return 3
+
+        return 0
     }
 
     private fun appShortName(pkg: String): String = when {
@@ -209,28 +293,54 @@ class CapsuleNotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         try { sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener) } catch (_: Exception) {}
+        unregisterActiveCallback()
         super.onDestroy()
     }
 
     companion object {
+        private var registeredController: MediaController? = null
+        private var registeredCallback: MediaController.Callback? = null
+
+        private fun unregisterActiveCallback() {
+            val prevCtrl = registeredController
+            val prevCb = registeredCallback
+            if (prevCtrl != null && prevCb != null) {
+                try { prevCtrl.unregisterCallback(prevCb) } catch (_: Exception) {}
+            }
+            registeredController = null
+            registeredCallback = null
+        }
+
         fun refreshNow(context: Context) {
             try {
-                val sm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-                val comp = ComponentName(context, CapsuleNotificationListener::class.java)
-                updateFromControllers(sm.getActiveSessions(comp), context)
+                val appCtx = context.applicationContext
+                val sm = appCtx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+                val comp = ComponentName(appCtx, CapsuleNotificationListener::class.java)
+                updateFromControllers(sm.getActiveSessions(comp), appCtx)
             } catch (_: Exception) {}
         }
 
-        private fun updateFromControllers(controllers: List<MediaController>?, ctx: Context? = null) {
+        private fun updateFromControllers(controllers: List<MediaController>?, ctx: Context) {
+            val appCtx = ctx.applicationContext
             if (controllers.isNullOrEmpty()) {
+                unregisterActiveCallback()
                 val wasPlaying = CapsuleStateBus.isPlaying
                 CapsuleStateBus.isPlaying = false
                 CapsuleStateBus.activeController = null
                 CapsuleStateBus.notifyChanged(triggerReveal = wasPlaying, isTrackChange = false)
                 return
             }
-            val ctrl = controllers.firstOrNull { it.packageName == "com.spotify.music" } ?: controllers.firstOrNull()
+            // Önce gerçekten oynayan oturumu seç (duraklatılmış Spotify yerine aktif çalan uygulamaya öncelik ver)
+            val ctrl = controllers.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING && it.packageName == "com.spotify.music"
+            } ?: controllers.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING
+            } ?: controllers.firstOrNull {
+                it.packageName == "com.spotify.music"
+            } ?: controllers.firstOrNull()
+
             if (ctrl == null) {
+                unregisterActiveCallback()
                 CapsuleStateBus.isPlaying = false
                 CapsuleStateBus.activeController = null
                 CapsuleStateBus.notifyChanged(triggerReveal = false, isTrackChange = false)
@@ -242,16 +352,20 @@ class CapsuleNotificationListener : NotificationListenerService() {
             val pb = ctrl.playbackState
             val nowPlaying = pb?.state == PlaybackState.STATE_PLAYING
 
-            if (CapsuleStateBus.activeController != ctrl) {
+            if (registeredController != ctrl || registeredCallback == null) {
+                unregisterActiveCallback()
+                val cb = object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) {
+                        refreshNow(appCtx)
+                    }
+                    override fun onMetadataChanged(metadata: MediaMetadata?) {
+                        refreshNow(appCtx)
+                    }
+                }
                 try {
-                    ctrl.registerCallback(object : MediaController.Callback() {
-                        override fun onPlaybackStateChanged(state: PlaybackState?) {
-                            refreshNow(ctx ?: return)
-                        }
-                        override fun onMetadataChanged(metadata: MediaMetadata?) {
-                            refreshNow(ctx ?: return)
-                        }
-                    })
+                    ctrl.registerCallback(cb)
+                    registeredController = ctrl
+                    registeredCallback = cb
                 } catch (_: Exception) {}
             }
             CapsuleStateBus.activeController = ctrl
@@ -274,7 +388,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             }
             val trackChanged = newTitle.isNotEmpty() && newTitle != prevTitle
             val startedPlaying = nowPlaying && !prevPlaying
-            val behavior = ctx?.let { CapsulePrefs.getTrackBehavior(it) } ?: 0
+            val behavior = CapsulePrefs.getTrackBehavior(appCtx)
             val shouldReveal = when (behavior) {
                 2 -> false // Sessiz mod: sadece büyük adada güncelle
                 else -> trackChanged || startedPlaying

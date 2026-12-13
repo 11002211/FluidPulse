@@ -27,30 +27,99 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.math.abs
 
 object LocalLanSync {
     private const val UDP_PORT = 45055
     const val TCP_PORT = 45056
     private const val DISCOVER_REQ = "PULSE_CAPSULE_DISCOVER_V3"
+    private const val MAX_FILE_SIZE_BYTES = 100L * 1024L * 1024L
+    private const val TIMESTAMP_WINDOW_MS = 120_000L
 
     @Volatile private var running = false
     private var udpSocket: DatagramSocket? = null
     private var tcpServer: ServerSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
+    private var clientPool: ExecutorService? = null
+
+    private val nonceLock = Any()
+    private val recentNonces = LinkedHashMap<String, Long>(64)
 
     @Volatile var lastPeerIp: String? = null
     @Volatile var lastPeerName: String = ""
 
     fun deviceDisplayName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
 
+    private fun hmacHex(secret: String, data: String): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        return mac.doFinal(data.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    }
+
+    fun signRequest(ctx: Context, payload: JSONObject): JSONObject {
+        val cmd = payload.optString("cmd", "SNAPSHOT")
+        val ts = System.currentTimeMillis()
+        val nonce = UUID.randomUUID().toString().replace("-", "").take(16)
+        val key = CapsulePrefs.getLanPairKey(ctx)
+        val sig = hmacHex(key, "$cmd|$ts|$nonce")
+        payload.put("ts", ts)
+        payload.put("nonce", nonce)
+        payload.put("sig", sig)
+        return payload
+    }
+
+    private fun verifySignedRequest(ctx: Context, req: JSONObject): Boolean {
+        val cmd = req.optString("cmd", "")
+        val ts = req.optLong("ts", 0L)
+        val nonce = req.optString("nonce", "")
+        val sig = req.optString("sig", "")
+        if (cmd.isEmpty() || nonce.length < 8 || sig.length < 32) return false
+        val now = System.currentTimeMillis()
+        if (abs(now - ts) > TIMESTAMP_WINDOW_MS) return false
+
+        val expected = hmacHex(CapsulePrefs.getLanPairKey(ctx), "$cmd|$ts|$nonce")
+        val sigOk = MessageDigest.isEqual(
+            sig.toByteArray(Charsets.UTF_8),
+            expected.toByteArray(Charsets.UTF_8)
+        )
+        if (!sigOk) return false
+
+        synchronized(nonceLock) {
+            val it = recentNonces.entries.iterator()
+            while (it.hasNext()) {
+                if (now - it.next().value > TIMESTAMP_WINDOW_MS + 30_000L) it.remove()
+            }
+            if (recentNonces.containsKey(nonce)) return false
+            recentNonces[nonce] = now
+            if (recentNonces.size > 256) {
+                val oldest = recentNonces.entries.firstOrNull()?.key
+                if (oldest != null) recentNonces.remove(oldest)
+            }
+        }
+        return true
+    }
+
     fun startServer(context: Context, db: BatteryLogDb) {
         if (running) return
         running = true
         val appCtx = context.applicationContext
         val myUuid = CapsulePrefs.getDeviceUuid(appCtx)
+        clientPool = ThreadPoolExecutor(
+            2, 6, 30L, TimeUnit.SECONDS,
+            ArrayBlockingQueue(16),
+            ThreadPoolExecutor.AbortPolicy()
+        )
 
         try {
             val wm = appCtx.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -106,9 +175,16 @@ object LocalLanSync {
                     client.inetAddress?.hostAddress?.let { ip ->
                         if (ip != "127.0.0.1") lastPeerIp = ip
                     }
-                    Thread({
-                        handleIncomingClient(appCtx, db, client)
-                    }, "PulseTcpClientHandler").apply { isDaemon = true; start() }
+                    try {
+                        val pool = clientPool
+                        if (pool == null || pool.isShutdown) {
+                            try { client.close() } catch (_: Exception) {}
+                        } else {
+                            pool.execute { handleIncomingClient(appCtx, db, client) }
+                        }
+                    } catch (_: RejectedExecutionException) {
+                        try { client.close() } catch (_: Exception) {}
+                    }
                 }
             } catch (_: Exception) {}
         }, "PulseTcpServer").apply { isDaemon = true; start() }
@@ -116,28 +192,45 @@ object LocalLanSync {
 
     private fun handleIncomingClient(ctx: Context, db: BatteryLogDb, client: Socket) {
         try {
-            client.soTimeout = 12_000
+            client.soTimeout = 10_000
             val dis = DataInputStream(BufferedInputStream(client.getInputStream()))
             val dos = DataOutputStream(BufferedOutputStream(client.getOutputStream()))
             val headerLine = dis.readUTF()
             val req = JSONObject(headerLine)
-            when (req.optString("cmd", "SNAPSHOT")) {
-                "WHOAMI" -> {
-                    dos.writeUTF(JSONObject().apply {
-                        put("uuid", CapsulePrefs.getDeviceUuid(ctx))
-                        put("name", deviceDisplayName())
-                    }.toString())
-                    dos.flush()
-                }
+            val cmd = req.optString("cmd", "SNAPSHOT")
+
+            // Keşif ve gecikme ölçümü sadece kimlik bilgisi döner, veri/komut çalıştırmaz
+            if (cmd == "WHOAMI") {
+                dos.writeUTF(JSONObject().apply {
+                    put("uuid", CapsulePrefs.getDeviceUuid(ctx))
+                    put("name", deviceDisplayName())
+                }.toString())
+                dos.flush()
+                return
+            }
+            if (cmd == "PING") {
+                dos.writeUTF(JSONObject().put("pong", System.currentTimeMillis()).toString())
+                dos.flush()
+                return
+            }
+
+            if (!verifySignedRequest(ctx, req)) {
+                dos.writeUTF("ERR_AUTH: Eşleşme PIN'i uyuşmuyor veya istek geçersiz")
+                dos.flush()
+                return
+            }
+
+            when (cmd) {
                 "SNAPSHOT" -> {
                     dos.writeUTF(buildSnapshotJson(db))
                     dos.flush()
                 }
-                "PING" -> {
-                    dos.writeUTF(JSONObject().put("pong", System.currentTimeMillis()).toString())
-                    dos.flush()
-                }
                 "CLIPBOARD" -> {
+                    if (!CapsulePrefs.isLanAllowRemote(ctx)) {
+                        dos.writeUTF("ERR_DENIED: Uzaktan pano izni kapalı")
+                        dos.flush()
+                        return
+                    }
                     val txt = req.optString("text", "")
                     if (txt.isNotEmpty()) {
                         Handler(Looper.getMainLooper()).post {
@@ -154,11 +247,21 @@ object LocalLanSync {
                     dos.flush()
                 }
                 "RING" -> {
+                    if (!CapsulePrefs.isLanAllowRemote(ctx)) {
+                        dos.writeUTF("ERR_DENIED: Uzaktan çaldırma izni kapalı")
+                        dos.flush()
+                        return
+                    }
                     triggerFindMyRing(ctx)
                     dos.writeUTF("OK")
                     dos.flush()
                 }
                 "MEDIA_CMD" -> {
+                    if (!CapsulePrefs.isLanAllowRemote(ctx)) {
+                        dos.writeUTF("ERR_DENIED: Uzaktan medya izni kapalı")
+                        dos.flush()
+                        return
+                    }
                     val key = req.optInt("keyCode", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
                     Handler(Looper.getMainLooper()).post {
                         SafeSystemBridge.dispatchMediaAction(ctx, key)
@@ -177,27 +280,61 @@ object LocalLanSync {
                     dos.flush()
                 }
                 "FILE_TRANSFER" -> {
-                    val fileName = req.optString("fileName", "dosya.bin").replace("/", "_")
+                    if (!CapsulePrefs.isLanAllowFiles(ctx)) {
+                        dos.writeUTF("ERR_DENIED: Dosya alma izni kapalı")
+                        dos.flush()
+                        return
+                    }
+                    val rawName = req.optString("fileName", "dosya.bin")
+                    val safeName = File(rawName).name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "dosya.bin" }
                     val size = req.optLong("size", 0L)
+                    if (size <= 0L || size > MAX_FILE_SIZE_BYTES) {
+                        dos.writeUTF("ERR_SIZE: Geçersiz dosya boyutu (maks 100 MB)")
+                        dos.flush()
+                        return
+                    }
                     val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PulseCapsule")
                     if (!outDir.exists()) outDir.mkdirs()
-                    val outFile = File(outDir, fileName)
-                    val buf = ByteArray(8192)
-                    var remaining = size
-                    FileOutputStream(outFile).use { fos ->
-                        while (remaining > 0) {
-                            val toRead = minOf(buf.size.toLong(), remaining).toInt()
-                            val n = dis.read(buf, 0, toRead)
-                            if (n <= 0) break
-                            fos.write(buf, 0, n)
-                            remaining -= n
-                        }
+                    if (outDir.usableSpace < size + 16L * 1024L * 1024L) {
+                        dos.writeUTF("ERR_DISK: Yetersiz depolama alanı")
+                        dos.flush()
+                        return
                     }
-                    dos.writeUTF("SAVED:${outFile.name}")
-                    dos.flush()
-                    CapsuleStateBus.remotePeerAlertText = "Dosya Alındı: ${outFile.name}"
-                    CapsuleStateBus.remotePeerAlertExpiresAt = System.currentTimeMillis() + 5500L
-                    CapsuleStateBus.notifyChanged(triggerReveal = true)
+                    val tmpFile = File.createTempFile("pulse_rx_", ".tmp", outDir)
+                    val outFile = File(outDir, safeName)
+                    var received = 0L
+                    try {
+                        val buf = ByteArray(8192)
+                        FileOutputStream(tmpFile).use { fos ->
+                            while (received < size) {
+                                val toRead = minOf(buf.size.toLong(), size - received).toInt()
+                                val n = dis.read(buf, 0, toRead)
+                                if (n <= 0) break
+                                fos.write(buf, 0, n)
+                                received += n
+                            }
+                            fos.flush()
+                        }
+                        if (received != size) {
+                            tmpFile.delete()
+                            dos.writeUTF("ERR_INCOMPLETE")
+                            dos.flush()
+                            return
+                        }
+                        if (outFile.exists()) outFile.delete()
+                        if (!tmpFile.renameTo(outFile)) {
+                            tmpFile.copyTo(outFile, overwrite = true)
+                            tmpFile.delete()
+                        }
+                        dos.writeUTF("SAVED:${outFile.name}")
+                        dos.flush()
+                        CapsuleStateBus.remotePeerAlertText = "Dosya Alındı: ${outFile.name}"
+                        CapsuleStateBus.remotePeerAlertExpiresAt = System.currentTimeMillis() + 5500L
+                        CapsuleStateBus.notifyChanged(triggerReveal = true)
+                    } catch (e: Exception) {
+                        tmpFile.delete()
+                        throw e
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -230,9 +367,11 @@ object LocalLanSync {
         running = false
         try { udpSocket?.close() } catch (_: Exception) {}
         try { tcpServer?.close() } catch (_: Exception) {}
+        try { clientPool?.shutdownNow() } catch (_: Exception) {}
         try { if (multicastLock?.isHeld == true) multicastLock?.release() } catch (_: Exception) {}
         udpSocket = null
         tcpServer = null
+        clientPool = null
         multicastLock = null
     }
 
@@ -300,7 +439,6 @@ object LocalLanSync {
     fun findPeer(ctx: Context): Pair<String, String>? {
         val myUuid = CapsulePrefs.getDeviceUuid(ctx)
 
-        // 1. Manuel sabitlenmiş IP varsa doğrudan dene
         val manualIp = CapsulePrefs.getManualPeerIp(ctx)
         if (manualIp.isNotEmpty()) {
             probeTcpPeer(manualIp, myUuid, 800)?.let {
@@ -310,7 +448,6 @@ object LocalLanSync {
             }
         }
 
-        // 2. Son bilinen IP hala erişilebilir mi kontrol et
         lastPeerIp?.let { cached ->
             probeTcpPeer(cached, myUuid, 450)?.let {
                 lastPeerName = it.second
@@ -318,7 +455,6 @@ object LocalLanSync {
             }
         }
 
-        // 3. Çoklu UDP Broadcast (Router + Subnet + Android Hotspot alt ağları)
         var sock: DatagramSocket? = null
         try {
             sock = DatagramSocket()
@@ -364,7 +500,6 @@ object LocalLanSync {
             try { sock?.close() } catch (_: Exception) {}
         }
 
-        // 4. Router UDP'yi engelliyorsa paralel /24 TCP port taraması (24 iş parçacığı)
         val myIp = SafeSystemBridge.getLocalIpv4()
         if (myIp.count { it == '.' } == 3) {
             val prefix = myIp.substringBeforeLast(".")
@@ -403,12 +538,19 @@ object LocalLanSync {
                 val (peerIp, peerName) = peer
                 val tcp = Socket()
                 tcp.connect(InetSocketAddress(peerIp, TCP_PORT), 2500)
+                tcp.soTimeout = 5000
                 val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
                 val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
-                dos.writeUTF(JSONObject().put("cmd", "SNAPSHOT").toString())
+                val req = signRequest(ctx, JSONObject().put("cmd", "SNAPSHOT"))
+                dos.writeUTF(req.toString())
                 dos.flush()
                 val line = dis.readUTF()
                 tcp.close()
+
+                if (line.startsWith("ERR_")) {
+                    onDone(false, line)
+                    return@Thread
+                }
 
                 val obj = JSONObject(line)
                 val summary = RemoteDeviceSummary(

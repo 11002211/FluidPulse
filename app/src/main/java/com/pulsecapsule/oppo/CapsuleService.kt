@@ -19,6 +19,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.input.InputManager
 import android.media.AudioManager
@@ -29,13 +30,16 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.app.NotificationManager
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
@@ -115,12 +119,22 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private lateinit var btnToolSlot2: MaterialButton
     private lateinit var btnToolSlot3: MaterialButton
 
+    @Volatile private var isServiceDestroyed = false
+    private var pendingSingleTapRunnable: Runnable? = null
+
+    private fun dp(v: Float): Float = v * resources.displayMetrics.density
+
+    private fun cancelPendingSingleTap() {
+        pendingSingleTapRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingSingleTapRunnable = null
+    }
     private var currentMode = CapsuleMode.DOT
     private var eqRunning = false
     private var lastArtForPalette: Bitmap? = null
     private var borderColors = intArrayOf(0xFF475569.toInt(), 0xFF64748B.toInt(), 0xFF475569.toInt())
 
     private var lastLoggedLevel = -1
+    private var lastPeriodicLogTs = 0L
     private var lastLoggedCharging = false
     private var lastVoltageMv = 0
     private var lastCurrentMa = 0
@@ -138,6 +152,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var lastRxTs = 0L
     private var lastSpeedStr = ""
     private var flashOn = false
+    private var torchCameraId: String? = null
+    private var torchCallback: CameraManager.TorchCallback? = null
     private var lastTapMs = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -145,6 +161,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private val tickerRunnable = object : Runnable {
         override fun run() {
+            if (isServiceDestroyed) return
             if (currentMode != CapsuleMode.DOT) {
                 updateLiveMetrics()
                 bindCurrentContent()
@@ -159,7 +176,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private val eqRunnable = object : Runnable {
         override fun run() {
-            if (!eqRunning || currentMode == CapsuleMode.DOT || !CapsuleStateBus.isPlaying) {
+            if (isServiceDestroyed || !eqRunning || currentMode == CapsuleMode.DOT || !CapsuleStateBus.isPlaying) {
                 eqRunning = false
                 return
             }
@@ -168,7 +185,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val volRatio = (am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
                 am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)).coerceIn(0.25f, 1f)
 
-            val animDur = if (style == 1) 130L else 170L
+            val animDur = if (style == 1) 260L else 320L
             when (style) {
                 2 -> { // Minimal Nokta
                     eqBar1.visibility = View.GONE
@@ -188,13 +205,21 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     eqBar4.animate().scaleY(0.30f + (Math.random().toFloat() * 0.75f * volRatio)).setDuration(animDur).start()
                 }
             }
-            mainHandler.postDelayed(this, animDur + 20L)
+            mainHandler.postDelayed(this, animDur + 40L)
         }
     }
 
     private val stateListener = object : CapsuleStateBus.Listener {
         override fun onCapsuleStateChanged(triggerReveal: Boolean, isTrackChange: Boolean) {
             mainHandler.post {
+                if (isServiceDestroyed) return@post
+                if (CapsuleStateBus.isMainActivityForeground && !CapsulePrefs.isPreviewTouch(this@CapsuleService) && !CapsuleStateBus.tourActive) {
+                    if (currentMode != CapsuleMode.DOT) {
+                        collapseToDot()
+                    }
+                    bindCurrentContent()
+                    return@post
+                }
                 if (triggerReveal) {
                     if (isTrackChange && currentMode == CapsuleMode.MINI) {
                         motion.animateTrackPulse(this@CapsuleService, layoutMini, imgMiniIcon)
@@ -272,9 +297,14 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         createNotificationChannel()
         startForeground(NOTIF_ID, buildForegroundNotification())
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
         inflateOverlay()
         CapsulePrefs.prefs(this).registerOnSharedPreferenceChangeListener(this)
         CapsuleStateBus.addListener(stateListener)
+        registerTorchCallback()
 
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
@@ -551,8 +581,12 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         bindToolSlotClick(btnToolSlot2, 2)
         bindToolSlotClick(btnToolSlot3, 3)
 
-        windowManager.addView(rootView, params)
-        updateWindowPositionForMode(CapsuleMode.DOT)
+        try {
+            windowManager.addView(rootView, params)
+            updateWindowPositionForMode(CapsuleMode.DOT)
+        } catch (_: Exception) {
+            stopSelf()
+        }
     }
 
     private fun bindToolSlotClick(btn: MaterialButton, slot: Int) {
@@ -601,6 +635,13 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         var startX = 0
         var startY = 0
         var moved = false
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong().coerceIn(220L, 350L)
+
+        layoutDot.setOnClickListener {
+            SafeSystemBridge.tickHaptic(this, it)
+            showExpandedAnimated()
+        }
 
         layoutDot.setOnTouchListener { v, ev ->
             when (ev.action) {
@@ -615,12 +656,12 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (CapsulePrefs.isDragMode(this)) {
-                        val dx = (ev.rawX - downRawX).toInt()
-                        val dy = (ev.rawY - downRawY).toInt()
-                        if (abs(dx) > 6 || abs(dy) > 6) moved = true
+                        val dx = ev.rawX - downRawX
+                        val dy = ev.rawY - downRawY
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
                         if (moved) {
-                            params.x = (startX + dx).coerceAtLeast(0)
-                            params.y = (startY + dy).coerceAtLeast(0)
+                            params.x = (startX + dx.toInt()).coerceAtLeast(0)
+                            params.y = (startY + dy.toInt()).coerceAtLeast(0)
                             try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
                         }
                     }
@@ -629,19 +670,38 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 MotionEvent.ACTION_UP -> {
                     motion.applySquish(this, v, false)
                     if (moved && CapsulePrefs.isDragMode(this)) {
+                        cancelPendingSingleTap()
                         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                         CapsulePrefs.setPosX(this, params.x, isLand)
                         CapsulePrefs.setPosY(this, params.y, isLand)
                     } else {
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastTapMs < 320L) {
+                        val existing = pendingSingleTapRunnable
+                        if (existing != null) {
+                            cancelPendingSingleTap()
                             handleDoubleTapShortcut()
                         } else {
-                            SafeSystemBridge.tickHaptic(this, v)
-                            showExpandedAnimated()
+                            val r = Runnable {
+                                pendingSingleTapRunnable = null
+                                if (!isServiceDestroyed) {
+                                    v.performClick()
+                                }
+                            }
+                            pendingSingleTapRunnable = r
+                            mainHandler.postDelayed(r, doubleTapTimeout)
                         }
-                        lastTapMs = now
                     }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    cancelPendingSingleTap()
+                    motion.applySquish(this, v, false)
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+                    if (moved && CapsulePrefs.isDragMode(this)) {
+                        params.x = startX
+                        params.y = startY
+                        try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
+                    }
+                    moved = false
                     true
                 }
                 else -> false
@@ -656,6 +716,21 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         var startX = 0
         var startY = 0
         var moved = false
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        val vertSwipeThresh = dp(28f)
+        val horizSwipeThresh = dp(40f)
+        val fadeSpan = dp(120f).coerceAtLeast(1f)
+        val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong().coerceIn(220L, 350L)
+
+        layoutMini.setOnClickListener {
+            if (CapsuleStateBus.notifExpiresAt > System.currentTimeMillis()) {
+                openNotificationApp()
+                collapseAnimatedToDot()
+            } else {
+                SafeSystemBridge.tickHaptic(this, it)
+                showExpandedAnimated()
+            }
+        }
 
         layoutMini.setOnTouchListener { v, ev ->
             when (ev.action) {
@@ -672,36 +747,50 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     val dx = ev.rawX - downRawX
                     val dy = ev.rawY - downRawY
                     if (CapsulePrefs.isDragMode(this)) {
-                        if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
                         if (moved) {
                             params.x = (startX + dx.toInt()).coerceAtLeast(0)
                             params.y = (startY + dy.toInt()).coerceAtLeast(0)
                             try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
                         }
                     } else {
-                        if (abs(dx) > 18f || abs(dy) > 18f) moved = true
-                        if (abs(dx) >= abs(dy) && abs(dx) > 18f) {
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                        if (abs(dx) >= abs(dy) && abs(dx) > touchSlop) {
                             v.translationX = dx * 0.42f
                             if (!CapsuleStateBus.isPlaying) {
-                                v.alpha = (1f - (abs(dx) / 260f)).coerceIn(0.35f, 1f)
+                                v.alpha = (1f - (abs(dx) / fadeSpan)).coerceIn(0.35f, 1f)
                             }
-                        } else if (abs(dy) > 18f) {
+                        } else if (abs(dy) > touchSlop) {
                             v.translationY = dy * 0.30f
                         }
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_CANCEL -> {
+                    cancelPendingSingleTap()
+                    motion.applySquish(this, v, false)
+                    v.animate().translationX(0f).translationY(0f).alpha(1f).scaleX(1f).scaleY(1f).setDuration(150L).start()
+                    if (moved && CapsulePrefs.isDragMode(this)) {
+                        params.x = startX
+                        params.y = startY
+                        try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
+                    }
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
                     motion.applySquish(this, v, false)
                     val dx = ev.rawX - downRawX
                     val dy = ev.rawY - downRawY
-                    v.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(200L).start()
+                    v.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(180L).start()
 
                     if (moved && CapsulePrefs.isDragMode(this)) {
+                        cancelPendingSingleTap()
                         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                         CapsulePrefs.setPosX(this, params.x, isLand)
                         CapsulePrefs.setPosY(this, params.y, isLand)
-                    } else if (!CapsulePrefs.isDragMode(this) && abs(dy) > abs(dx) && abs(dy) > 55f) {
+                    } else if (!CapsulePrefs.isDragMode(this) && abs(dy) > abs(dx) && abs(dy) > vertSwipeThresh) {
+                        cancelPendingSingleTap()
                         if (dy < 0f) {
                             SafeSystemBridge.tickHaptic(this, v)
                             collapseAnimatedToDot()
@@ -709,7 +798,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             SafeSystemBridge.tickHaptic(this, v)
                             showExpandedAnimated()
                         }
-                    } else if (!CapsulePrefs.isDragMode(this) && abs(dx) > 80f) {
+                    } else if (!CapsulePrefs.isDragMode(this) && abs(dx) > horizSwipeThresh) {
+                        cancelPendingSingleTap()
                         if (CapsuleStateBus.isPlaying) {
                             SafeSystemBridge.tickHaptic(this, v)
                             if (dx < 0f) {
@@ -723,18 +813,21 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         } else {
                             collapseAnimatedToDot()
                         }
-                    } else if (!moved || (abs(dx) < 18f && abs(dy) < 18f)) {
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastTapMs < 320L) {
+                    } else if (!moved || (abs(dx) <= touchSlop && abs(dy) <= touchSlop)) {
+                        val existing = pendingSingleTapRunnable
+                        if (existing != null) {
+                            cancelPendingSingleTap()
                             handleDoubleTapShortcut()
-                        } else if (CapsuleStateBus.notifExpiresAt > System.currentTimeMillis()) {
-                            openNotificationApp()
-                            collapseAnimatedToDot()
                         } else {
-                            SafeSystemBridge.tickHaptic(this, v)
-                            showExpandedAnimated()
+                            val r = Runnable {
+                                pendingSingleTapRunnable = null
+                                if (!isServiceDestroyed) {
+                                    v.performClick()
+                                }
+                            }
+                            pendingSingleTapRunnable = r
+                            mainHandler.postDelayed(r, doubleTapTimeout)
                         }
-                        lastTapMs = now
                     }
                     true
                 }
@@ -796,6 +889,10 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun showMiniAnimated(customHideMs: Long? = null) {
+        if (CapsuleStateBus.isMainActivityForeground && !CapsulePrefs.isPreviewTouch(this) && !CapsuleStateBus.tourActive) {
+            if (currentMode != CapsuleMode.DOT) collapseToDot()
+            return
+        }
         val now = System.currentTimeMillis()
         val isUrgent = CapsuleStateBus.callExpiresAt > now || CapsuleStateBus.hwBadgeExpiresAt > now || CapsuleStateBus.chargeTargetExpiresAt > now || CapsuleStateBus.remotePeerAlertExpiresAt > now
         if (CapsulePrefs.isCinemaHide(this) && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && currentMode == CapsuleMode.DOT && !isUrgent) {
@@ -1230,11 +1327,14 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             LanTransfer.notifyBatteryAlert(this, "${Build.MODEL} Pili Kritik (%$pct)")
         }
 
-        if (pct != lastLoggedLevel || isCharging != lastLoggedCharging) {
+        val nowMs = System.currentTimeMillis()
+        val periodicDue = (nowMs - lastPeriodicLogTs) >= 300_000L
+        if (pct != lastLoggedLevel || isCharging != lastLoggedCharging || periodicDue) {
             db.insertEvent(pct, isCharging, tempTenths, voltageMv, currentMa)
+            lastPeriodicLogTs = nowMs
 
-            if (plugChanged) {
-                sessionStartTs = System.currentTimeMillis()
+            if (plugChanged || (isCharging && sessionStartTs == 0L)) {
+                sessionStartTs = nowMs
                 sessionStartLevel = pct
                 sessionMaxTemp = tempTenths
                 sessionWattSum = 0.0
@@ -1272,7 +1372,15 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         var active = false
         when (type) {
             0 -> { active = flashOn; btn.text = if (flashOn) "Fener Açık" else "Fener"; btn.setIconResource(R.drawable.ic_vec_flash) }
-            1 -> { btn.text = "Sessiz"; btn.setIconResource(R.drawable.ic_vec_mute) }
+            1 -> {
+                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                when (am.ringerMode) {
+                    AudioManager.RINGER_MODE_SILENT -> { active = true; btn.text = "Sessiz" }
+                    AudioManager.RINGER_MODE_VIBRATE -> { active = true; btn.text = "Titreşim" }
+                    else -> { active = false; btn.text = "Titreşim" }
+                }
+                btn.setIconResource(R.drawable.ic_vec_mute)
+            }
             2 -> { active = CapsuleStateBus.timerEndAt > System.currentTimeMillis(); btn.text = "+5 Dk"; btn.setIconResource(R.drawable.ic_vec_timer) }
             3 -> { btn.text = "Pano"; btn.setIconResource(R.drawable.ic_vec_clip) }
             4 -> { btn.text = "Eşitle"; btn.setIconResource(R.drawable.ic_vec_devices) }
@@ -1288,19 +1396,72 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         return String.format("%02d:%02d", sec / 60, sec % 60)
     }
 
+    private fun findFlashCameraId(cm: CameraManager): String? {
+        var fallback: String? = null
+        for (id in cm.cameraIdList) {
+            val chars = try { cm.getCameraCharacteristics(id) } catch (_: Exception) { continue }
+            val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            if (!hasFlash) continue
+            val facing = chars.get(CameraCharacteristics.LENS_FACING)
+            if (facing == CameraCharacteristics.LENS_FACING_BACK) return id
+            if (fallback == null) fallback = id
+        }
+        return fallback
+    }
+
+    private fun registerTorchCallback() {
+        try {
+            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            torchCameraId = findFlashCameraId(cm)
+            val cb = object : CameraManager.TorchCallback() {
+                override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                    if (torchCameraId == null || cameraId == torchCameraId) {
+                        torchCameraId = cameraId
+                        flashOn = enabled
+                        mainHandler.post { if (!isServiceDestroyed) bindCurrentContent() }
+                    }
+                }
+
+                override fun onTorchModeUnavailable(cameraId: String) {
+                    if (cameraId == torchCameraId) {
+                        flashOn = false
+                        mainHandler.post { if (!isServiceDestroyed) bindCurrentContent() }
+                    }
+                }
+            }
+            torchCallback = cb
+            cm.registerTorchCallback(cb, mainHandler)
+        } catch (_: Exception) {}
+    }
+
     private fun toggleFlashlight() {
         try {
             val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val id = cm.cameraIdList.firstOrNull() ?: return
-            flashOn = !flashOn
-            cm.setTorchMode(id, flashOn)
-        } catch (_: Exception) {}
+            val id = torchCameraId ?: findFlashCameraId(cm)
+            if (id == null) {
+                Toast.makeText(this, "Bu cihazda flaş donanımı bulunamadı", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val target = !flashOn
+            cm.setTorchMode(id, target)
+            torchCameraId = id
+            flashOn = target
+            bindCurrentContent()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Fener açılamadı (kamera meşgul olabilir)", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun toggleMute() {
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.ringerMode = if (am.ringerMode == AudioManager.RINGER_MODE_NORMAL) AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val canDnd = nm.isNotificationPolicyAccessGranted
+            am.ringerMode = when (am.ringerMode) {
+                AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+                AudioManager.RINGER_MODE_VIBRATE -> if (canDnd) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL
+                else -> AudioManager.RINGER_MODE_NORMAL
+            }
         } catch (_: Exception) {}
     }
 
@@ -1348,13 +1509,20 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun onDestroy() {
-        motion.cancelAll()
+        isServiceDestroyed = true
+        eqRunning = false
+        cancelPendingSingleTap()
+        mainHandler.removeCallbacksAndMessages(null)
+        motion.cancelAll(if (::rootView.isInitialized) rootView else null)
         LocalLanSync.stopServer()
         CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(this)
         CapsuleStateBus.removeListener(stateListener)
+        try { torchCallback?.let { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).unregisterTorchCallback(it) } } catch (_: Exception) {}
         try { (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this) } catch (_: Exception) {}
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
-        try { windowManager.removeView(rootView) } catch (_: Exception) {}
+        if (::rootView.isInitialized && rootView.isAttachedToWindow) {
+            try { windowManager.removeView(rootView) } catch (_: Exception) {}
+        }
         CapsulePrefs.prefs(this).edit().putBoolean(CapsulePrefs.KEY_RUNNING, false).apply()
         super.onDestroy()
     }

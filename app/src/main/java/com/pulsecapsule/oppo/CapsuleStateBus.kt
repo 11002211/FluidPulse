@@ -34,11 +34,13 @@ object CapsuleStateBus {
     @Volatile var otpCode: String = ""
     @Volatile var otpExpiresAt: Long = 0L
 
+    @Volatile var liveActivityKey: String = ""
     @Volatile var liveActivityTitle: String = ""
     @Volatile var liveActivitySub: String = ""
     @Volatile var liveActivityType: Int = 0 // 1=Nav, 2=Delivery, 3=VoiceRec
     @Volatile var liveActivityExpiresAt: Long = 0L
 
+    @Volatile var downloadKey: String = ""
     @Volatile var downloadTitle: String = ""
     @Volatile var downloadProgress: Int = -1
     @Volatile var downloadExpiresAt: Long = 0L
@@ -64,6 +66,7 @@ object CapsuleStateBus {
     @Volatile var remotePeerAlertExpiresAt: Long = 0L
 
     @Volatile var timerEndAt: Long = 0L
+    @Volatile var isMainActivityForeground: Boolean = false
     @Volatile var tourActive: Boolean = false
     @Volatile var tourStatusText: String = ""
 

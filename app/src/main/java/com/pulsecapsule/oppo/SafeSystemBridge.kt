@@ -45,25 +45,20 @@ data class DisplayHardwareInfo(
 
 object SafeSystemBridge {
 
-    fun readBatteryCurrentMa(ctx: Context): Int {
+    private fun readBatteryManagerRaw(ctx: Context): Int? {
         return try {
             val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-            var raw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            if (raw == Int.MIN_VALUE || raw == 0) {
-                raw = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
-            }
-            if (raw == Int.MIN_VALUE || raw == 0) {
-                raw = readSysfsCurrent()
-            }
-            if (raw == Int.MIN_VALUE || raw == 0) return 0
-            // Bazı Oppo/Huawei çekirdekleri doğrudan mA döndürür (< 5500), bazıları µA döndürür (>= 5500)
-            if (abs(raw) >= 5500) raw / 1000 else raw
+            val nowVal = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            if (nowVal != Int.MIN_VALUE && nowVal != 0) return nowVal
+            val avgVal = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
+            if (avgVal != Int.MIN_VALUE && avgVal != 0) return avgVal
+            null
         } catch (_: Exception) {
-            0
+            null
         }
     }
 
-    private fun readSysfsCurrent(): Int {
+    private fun readSysfsRaw(): Int? {
         val paths = listOf(
             "/sys/class/power_supply/battery/current_now",
             "/sys/class/power_supply/Battery/current_now"
@@ -72,13 +67,22 @@ object SafeSystemBridge {
             try {
                 val f = File(p)
                 if (f.exists() && f.canRead()) {
-                    val txt = f.readText().trim()
-                    val v = txt.toIntOrNull()
+                    val v = f.readText().trim().toIntOrNull()
                     if (v != null && v != 0) return v
                 }
             } catch (_: Exception) {}
         }
-        return 0
+        return null
+    }
+
+    fun readBatteryCurrentMa(ctx: Context): Int {
+        val bmRaw = readBatteryManagerRaw(ctx)
+        if (bmRaw != null) {
+            // Standart Android µA döndürür (aktif yükte >= 25.000 µA); bazı MediaTek/Oppo çekirdekleri doğrudan mA döndürür
+            return if (abs(bmRaw) >= 25_000) bmRaw / 1000 else bmRaw
+        }
+        val sysRaw = readSysfsRaw() ?: return 0
+        return if (abs(sysRaw) >= 25_000) sysRaw / 1000 else sysRaw
     }
 
     fun dispatchMediaAction(ctx: Context, keyCode: Int) {

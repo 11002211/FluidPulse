@@ -14,6 +14,7 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.Interpolator
 import android.view.animation.OvershootInterpolator
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.cos
 import kotlin.math.exp
 
@@ -32,33 +33,77 @@ private class SpringInterpolator(
 
 class CapsuleMotionEngine {
 
+    private val activeAnimators = CopyOnWriteArrayList<Animator>()
+    private val activeViews = CopyOnWriteArrayList<View>()
     private var colorFadeAnim: ValueAnimator? = null
     private var haloAnim: ValueAnimator? = null
     private var currentGlowColor: Int = 0xFF64748B.toInt()
     private var lastBgSignature: String = ""
 
-    fun cancelAll() {
+    private fun trackView(v: View) {
+        if (!activeViews.contains(v)) {
+            activeViews.add(v)
+        }
+    }
+
+    private fun trackAnimator(anim: Animator) {
+        activeAnimators.add(anim)
+        anim.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                activeAnimators.remove(animation)
+            }
+            override fun onAnimationCancel(animation: Animator) {
+                activeAnimators.remove(animation)
+            }
+        })
+    }
+
+    fun cancelAll(root: View? = null) {
+        for (anim in activeAnimators.toList()) {
+            try { anim.cancel() } catch (_: Exception) {}
+        }
+        activeAnimators.clear()
         colorFadeAnim?.cancel()
         haloAnim?.cancel()
         colorFadeAnim = null
         haloAnim = null
+        for (v in activeViews.toList()) {
+            try {
+                v.animate().setListener(null).cancel()
+                v.clearAnimation()
+            } catch (_: Exception) {}
+        }
+        activeViews.clear()
         lastBgSignature = ""
+        if (root != null) cancelViewAnimsRecursive(root)
+    }
+
+    private fun cancelViewAnimsRecursive(v: View) {
+        v.animate().setListener(null).cancel()
+        v.clearAnimation()
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                cancelViewAnimsRecursive(v.getChildAt(i))
+            }
+        }
     }
 
     private fun speedMultiplier(ctx: Context): Float {
         return when (CapsulePrefs.getAnimSpeed(ctx)) {
-            0 -> 1.40f
-            2 -> 0.72f
+            0 -> 1.30f
+            2 -> 0.78f
             else -> 1.0f
         }
     }
 
     fun animateModeReveal(ctx: Context, target: View, isExpand: Boolean) {
-        target.animate().cancel()
+        trackView(target)
+        target.animate().setListener(null).cancel()
         val experimental = CapsulePrefs.isExperimentalAnim(ctx)
         val speedMul = speedMultiplier(ctx)
-        val baseDur = if (isExpand) 470L else 390L
-        val dur = (baseDur * speedMul).toLong().coerceAtLeast(220L)
+        // Tasarım hedefleri: Küçük açılma 190ms (160-210), Büyük açılma 240ms (210-260)
+        val baseDur = if (isExpand) 240L else 190L
+        val dur = (baseDur * speedMul).toLong().coerceIn(130L, 320L)
         val density = ctx.resources.displayMetrics.density
 
         if (target.width > 0) {
@@ -68,13 +113,13 @@ class CapsuleMotionEngine {
             target.pivotX = (target.measuredWidth / 2f).coerceAtLeast(120f)
         }
         target.pivotY = 0f
-        target.alpha = 0.15f
-        target.translationY = -10f * density
-        target.scaleX = if (experimental) 0.72f else 0.88f
-        target.scaleY = if (experimental) 0.64f else 0.86f
+        target.alpha = 0.2f
+        target.translationY = -8f * density
+        target.scaleX = if (experimental) 0.78f else 0.90f
+        target.scaleY = if (experimental) 0.70f else 0.88f
 
         val interp: Interpolator = if (experimental) {
-            SpringInterpolator(damping = 0.70f, frequency = if (isExpand) 1.45f else 1.65f)
+            SpringInterpolator(damping = 0.72f, frequency = if (isExpand) 1.45f else 1.65f)
         } else {
             DecelerateInterpolator(1.8f)
         }
@@ -99,11 +144,12 @@ class CapsuleMotionEngine {
         for (i in 0 until group.childCount) {
             val child = group.getChildAt(i)
             if (child.visibility != View.VISIBLE) continue
-            child.animate().cancel()
+            trackView(child)
+            child.animate().setListener(null).cancel()
             child.alpha = 0f
-            child.translationY = 8f * density
-            val delay = (visibleIdx * 36L * speedMul).toLong()
-            val dur = (240L * speedMul).toLong().coerceAtLeast(140L)
+            child.translationY = 6f * density
+            val delay = (visibleIdx * 26L * speedMul).toLong()
+            val dur = (200L * speedMul).toLong().coerceIn(140L, 260L)
             child.animate()
                 .alpha(1f)
                 .translationY(0f)
@@ -116,9 +162,11 @@ class CapsuleMotionEngine {
     }
 
     fun animateCollapseToDot(ctx: Context, target: View, onEnd: () -> Unit) {
-        target.animate().cancel()
+        trackView(target)
+        target.animate().setListener(null).cancel()
         val speedMul = speedMultiplier(ctx)
-        val dur = (230L * speedMul).toLong().coerceAtLeast(140L)
+        // Tasarım hedefi: Kapanma 175ms (150-190ms)
+        val dur = (175L * speedMul).toLong().coerceIn(130L, 240L)
         val density = ctx.resources.displayMetrics.density
 
         if (target.width > 0) target.pivotX = target.width / 2f
@@ -126,9 +174,9 @@ class CapsuleMotionEngine {
 
         target.animate()
             .alpha(0f)
-            .scaleX(0.58f)
-            .scaleY(0.45f)
-            .translationY(-8f * density)
+            .scaleX(0.62f)
+            .scaleY(0.50f)
+            .translationY(-6f * density)
             .setDuration(dur)
             .setInterpolator(AccelerateInterpolator(1.5f))
             .setListener(object : AnimatorListenerAdapter() {
@@ -154,38 +202,41 @@ class CapsuleMotionEngine {
     }
 
     fun animateSwipeNudge(v: View, direction: Int) {
+        trackView(v)
         val density = v.resources.displayMetrics.density
-        v.animate().cancel()
-        v.translationX = direction * 26f * density
-        v.alpha = 0.85f
+        v.animate().setListener(null).cancel()
+        v.translationX = direction * 20f * density
+        v.alpha = 0.88f
         v.animate()
             .translationX(0f)
             .alpha(1f)
-            .setDuration(320L)
-            .setInterpolator(SpringInterpolator(0.65f, 1.8f))
+            .setDuration(190L)
+            .setInterpolator(SpringInterpolator(0.70f, 1.8f))
             .start()
     }
 
     fun animateTrackPulse(ctx: Context, target: View, artView: View) {
         if (!CapsulePrefs.isExperimentalAnim(ctx)) return
-        target.animate().cancel()
-        target.scaleX = 0.92f
-        target.scaleY = 0.92f
+        trackView(target)
+        trackView(artView)
+        target.animate().setListener(null).cancel()
+        target.scaleX = 0.94f
+        target.scaleY = 0.94f
         target.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(380L)
-            .setInterpolator(SpringInterpolator(0.66f, 1.7f))
+            .setDuration(210L)
+            .setInterpolator(SpringInterpolator(0.70f, 1.7f))
             .start()
 
-        artView.animate().cancel()
-        artView.scaleX = 0.78f
-        artView.scaleY = 0.78f
+        artView.animate().setListener(null).cancel()
+        artView.scaleX = 0.84f
+        artView.scaleY = 0.84f
         artView.animate()
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(380L)
-            .setInterpolator(OvershootInterpolator(1.1f))
+            .setDuration(210L)
+            .setInterpolator(OvershootInterpolator(1.05f))
             .start()
     }
 
@@ -194,6 +245,7 @@ class CapsuleMotionEngine {
             haloView.visibility = View.GONE
             return
         }
+        trackView(haloView)
         haloAnim?.cancel()
         haloView.visibility = View.VISIBLE
         val d = GradientDrawable().apply {
@@ -203,22 +255,24 @@ class CapsuleMotionEngine {
             setStroke(4, accentColor)
         }
         haloView.background = d
-        haloView.alpha = 0.85f
+        haloView.alpha = 0.80f
         haloView.scaleX = 0.95f
         haloView.scaleY = 0.95f
 
-        haloAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 560L
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 350L
             interpolator = DecelerateInterpolator()
             addUpdateListener { va ->
                 val f = va.animatedFraction
-                haloView.scaleX = 0.95f + f * 0.22f
-                haloView.scaleY = 0.95f + f * 0.34f
+                haloView.scaleX = 0.95f + f * 0.20f
+                haloView.scaleY = 0.95f + f * 0.30f
                 haloView.alpha = (1f - f).coerceIn(0f, 1f)
                 if (f >= 0.99f) haloView.visibility = View.GONE
             }
-            start()
         }
+        haloAnim = anim
+        trackAnimator(anim)
+        anim.start()
     }
 
     fun applyBorderTransition(
@@ -253,23 +307,26 @@ class CapsuleMotionEngine {
         currentGlowColor = endCol
         val bodyDrawable = (bg as? LayerDrawable)?.getDrawable(0) as? GradientDrawable ?: (bg as? GradientDrawable) ?: return
         colorFadeAnim?.cancel()
-        colorFadeAnim = ValueAnimator.ofObject(ArgbEvaluator(), startCol, endCol).apply {
-            duration = 420L
+        val anim = ValueAnimator.ofObject(ArgbEvaluator(), startCol, endCol).apply {
+            duration = 220L
             addUpdateListener { va ->
                 val c = va.animatedValue as Int
                 bodyDrawable.setStroke(borderWidthPx, c)
             }
-            start()
         }
+        colorFadeAnim = anim
+        trackAnimator(anim)
+        anim.start()
     }
 
     fun applySquish(ctx: Context, v: View, pressed: Boolean) {
         if (!CapsulePrefs.isExperimentalAnim(ctx)) return
+        trackView(v)
         val s = if (pressed) 0.95f else 1f
         v.animate()
             .scaleX(s)
             .scaleY(s)
-            .setDuration(if (pressed) 110L else 220L)
+            .setDuration(if (pressed) 105L else 180L)
             .setInterpolator(if (pressed) DecelerateInterpolator() else SpringInterpolator(0.72f, 1.8f))
             .start()
     }

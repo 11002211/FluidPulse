@@ -1,0 +1,14 @@
+<resources>
+    <color name="colorBackground">#0B0D11</color>
+    <color name="colorSurface">#12151C</color>
+    <color name="colorSurfaceElevated">#202531</color>
+    <color name="colorHeaderSection">#171B24</color>
+    <color name="colorPrimary">#4E7296</color>
+    <color name="colorPrimaryVariant">#3B5978</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="colorTextPrimary">#F8FAFC</color>
+    <color name="colorTextSecondary">#94A3B8</color>
+    <color name="colorSuccess">#4E8C6F</color>
+    <color name="colorWarning">#B88B4A</color>
+    <color name="colorDanger">#A85555</color>
+</resources>

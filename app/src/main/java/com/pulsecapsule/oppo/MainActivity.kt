@@ -73,6 +73,38 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var initFailed = false
     private var showSessionsMode = false
     private var permWizardStep = -1
+    private val tourRunnables = mutableListOf<Runnable>()
+    private var tourSnapshot: TourBusSnapshot? = null
+
+    private data class TourBusSnapshot(
+        val trackTitle: String,
+        val trackArtist: String,
+        val isPlaying: Boolean,
+        val trackDurationMs: Long,
+        val trackPositionMs: Long,
+        val timerEndAt: Long,
+        val liveActivityKey: String,
+        val liveActivityType: Int,
+        val liveActivityTitle: String,
+        val liveActivitySub: String,
+        val liveActivityExpiresAt: Long,
+        val otpCode: String,
+        val otpExpiresAt: Long,
+        val notifTitle: String,
+        val notifText: String,
+        val notifIsVip: Boolean,
+        val notifAccentColor: Int,
+        val notifExpiresAt: Long,
+        val hwBadgeType: Int,
+        val hwBadgeTitle: String,
+        val hwBadgeExpiresAt: Long,
+        val downloadKey: String,
+        val downloadTitle: String,
+        val downloadProgress: Int,
+        val downloadExpiresAt: Long,
+        val chargeTargetAlertText: String,
+        val chargeTargetExpiresAt: Long
+    )
 
     private var sensorManager: SensorManager? = null
     private var sensorsActive = false
@@ -156,6 +188,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        CapsuleStateBus.isMainActivityForeground = true
+        CapsuleStateBus.notifyChanged(triggerReveal = false)
         if (initFailed) return
         refreshHealthBadge()
         syncServiceSwitchState()
@@ -167,6 +201,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        cancelShowcaseTour(restore = true)
+        CapsuleStateBus.isMainActivityForeground = false
+        CapsuleStateBus.notifyChanged(triggerReveal = false)
         if (initFailed) return
         stopSensors()
     }
@@ -317,9 +354,47 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             refreshBatteryDashboard()
         }
         findViewById<Button>(R.id.btnClearLogs).setOnClickListener {
-            db.clearAll()
-            refreshBatteryDashboard()
-            Toast.makeText(this, "Kayıtlar temizlendi", Toast.LENGTH_SHORT).show()
+            val options = arrayOf(
+                "Yerel pil geçmişini temizle",
+                "Eşleşen cihazın pil geçmişini temizle",
+                "Bildirim / olay geçmişini temizle",
+                "Hepsini temizle"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("Geçmiş Temizleme")
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> {
+                            db.clearLocal()
+                            refreshBatteryDashboard()
+                            Toast.makeText(this, "Yerel pil geçmişi temizlendi", Toast.LENGTH_SHORT).show()
+                        }
+                        1 -> {
+                            db.clearRemote()
+                            refreshBatteryDashboard()
+                            Toast.makeText(this, "Eşleşen cihazın pil geçmişi temizlendi", Toast.LENGTH_SHORT).show()
+                        }
+                        2 -> {
+                            CapsulePrefs.clearTimeline(this)
+                            Toast.makeText(this, "Bildirim ve olay geçmişi temizlendi", Toast.LENGTH_SHORT).show()
+                        }
+                        3 -> {
+                            AlertDialog.Builder(this)
+                                .setTitle("Tüm Geçmişi Sil")
+                                .setMessage("Yerel pil kayıtları, eşleşen cihaz geçmişi ve olay/bildirim geçmişi kalıcı olarak silinecek. Onaylıyor musunuz?")
+                                .setPositiveButton("Evet, Hepsini Sil") { _, _ ->
+                                    db.clearAll()
+                                    CapsulePrefs.clearTimeline(this)
+                                    refreshBatteryDashboard()
+                                    Toast.makeText(this, "Tüm pil, uzak cihaz ve olay geçmişi temizlendi", Toast.LENGTH_SHORT).show()
+                                }
+                                .setNegativeButton("Vazgeç", null)
+                                .show()
+                        }
+                    }
+                }
+                .setNegativeButton("İptal", null)
+                .show()
         }
     }
 
@@ -335,20 +410,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val curMa = SafeSystemBridge.readBatteryCurrentMa(this)
         val watt = (voltMv / 1000.0) * (abs(curMa) / 1000.0)
 
-        findViewById<TextView>(R.id.tvBatteryHeroPct).text = "%$pct${if (chg) " ⚡" else ""} • ${String.format(Locale.US, "%.1fW", watt)}"
+        findViewById<TextView>(R.id.tvBatteryHeroPct).text = "%$pct • ${if (chg) "+${String.format(Locale.US, "%.1fW", watt)} Şarj" else "-${String.format(Locale.US, "%.1fW", watt)} Tüketim"}"
         findViewById<TextView>(R.id.tvBatteryMetricsLine).text =
             "Sıcaklık: ${String.format(Locale.US, "%.1f°C", tempTenths / 10.0)} • Voltaj: ${String.format(Locale.US, "%.2fV", voltMv / 1000.0)} • Akım: ${if (chg) "+" else "-"}${abs(curMa)} mA"
 
         val report = db.buildHealthReport(pct, chg, tempTenths, watt)
         findViewById<TextView>(R.id.tvHealthScoreLine).text =
-            "Adaptör Skoru: ${report.efficiencyScore}/100 (${report.efficiencyLabel}) • ${report.estTimeText}"
+            if (report.efficiencyScore > 0) "Termal/Güç İndeksi (Tahmini): ${report.efficiencyScore}/100 (${report.efficiencyLabel}) • ${report.estTimeText}" else "${report.efficiencyLabel} • ${report.estTimeText}"
         findViewById<TextView>(R.id.tvHabitInsight).text = report.habitInsight
 
         val localEv = db.getRecentEvents(40)
         val remoteEv = db.getRemoteEvents(40)
-        findViewById<BatteryChartView>(R.id.batteryChartView).setSeries(
-            localEv.map { it.level },
-            remoteEv.map { it.level },
+        findViewById<BatteryChartView>(R.id.batteryChartView).setEventSeries(
+            localEv,
+            remoteEv,
             chg
         )
 
@@ -434,6 +509,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             LocalLanSync.lastPeerIp = ip.ifEmpty { null }
             Toast.makeText(this, if (ip.isEmpty()) "Otomatik keşif aktif" else "Sabit IP kaydedildi: $ip", Toast.LENGTH_SHORT).show()
         }
+
+        val etPairKey = findViewById<EditText>(R.id.etLanPairKey)
+        etPairKey.setText(CapsulePrefs.getLanPairKey(this))
+        findViewById<Button>(R.id.btnSaveLanPairKey).setOnClickListener {
+            val key = etPairKey.text.toString().trim()
+            if (key.length < 4) {
+                Toast.makeText(this, "PIN en az 4 karakter olmalıdır.", Toast.LENGTH_SHORT).show()
+            } else {
+                CapsulePrefs.setLanPairKey(this, key)
+                Toast.makeText(this, "Eşleşme PIN'i kaydedildi", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val swRemote = findViewById<SwitchMaterial>(R.id.swLanAllowRemote)
+        swRemote.isChecked = CapsulePrefs.isLanAllowRemote(this)
+        swRemote.setOnCheckedChangeListener { _, isChecked -> CapsulePrefs.setLanAllowRemote(this, isChecked) }
+
+        val swFiles = findViewById<SwitchMaterial>(R.id.swLanAllowFiles)
+        swFiles.isChecked = CapsulePrefs.isLanAllowFiles(this)
+        swFiles.setOnCheckedChangeListener { _, isChecked -> CapsulePrefs.setLanAllowFiles(this, isChecked) }
 
         findViewById<Button>(R.id.btnSendFileLocalSend).setOnClickListener {
             filePickerLauncher.launch("*/*")
@@ -572,9 +667,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun setupSettingsTab() {
         // Katlanır gruplar
-        wireAccordion(R.id.hdrAppearance, R.id.grpAppearance, "1. Görünüm, Liquid Glass & Tema")
-        wireAccordion(R.id.hdrNotif, R.id.grpNotif, "2. Bildirim, Medya & Akıllı Özellikler")
-        wireAccordion(R.id.hdrAdvanced, R.id.grpAdvanced, "3. Gelişmiş, İkon Seçimi, Yedek & APK Paylaşımı")
+        wireAccordion(R.id.hdrAppearance, R.id.grpAppearance, "1. Görünüm & Tema")
+        wireAccordion(R.id.hdrNotif, R.id.grpNotif, "2. Bildirim & Medya")
+        wireAccordion(R.id.hdrAdvanced, R.id.grpAdvanced, "3. Gelişmiş & Yedek")
 
         // Özellik Ara
         val etSearch = findViewById<EditText>(R.id.etSearchSettings)
@@ -627,8 +722,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsulePrefs.setExperimentalAnim(this, false)
             CapsulePrefs.setHapticEnabled(this, false)
             CapsulePrefs.setNetSpeed(this, false)
+            CapsulePrefs.setIdleMode(this, 0)
+            CapsulePrefs.setGlowLevel(this, 0)
+            CapsulePrefs.setEqStyle(this, 0)
+            CapsulePrefs.setLanSyncEnabled(this, false)
+            LocalLanSync.stopServer()
             refreshSettingsWidgets()
-            Toast.makeText(this, "Ultra Tasarruf profili uygulandı", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Görsel ve ağ tasarrufu uygulandı", Toast.LENGTH_SHORT).show()
         }
 
         // Vitrin Turu & İzin Sihirbazı
@@ -839,7 +939,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<Button>(R.id.btnThemeCycle).text = "Tema: ${themes[CapsulePrefs.getThemeId(this).coerceIn(0, 2)]}"
 
         val eqs = listOf("Çubuk", "Nabız", "Nokta")
-        findViewById<Button>(R.id.btnEqStyleCycle).text = "EQ: ${eqs[CapsulePrefs.getEqStyle(this).coerceIn(0, 2)]}"
+        findViewById<Button>(R.id.btnEqStyleCycle).text = "Çubuk: ${eqs[CapsulePrefs.getEqStyle(this).coerceIn(0, 2)]}"
 
         val idles = listOf("Gizli", "Pil %", "Saat+Pil")
         findViewById<Button>(R.id.btnIdleModeCycle).text = "Boşta: ${idles[CapsulePrefs.getIdleMode(this).coerceIn(0, 2)]}"
@@ -850,7 +950,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val taps = listOf("Oynat/Dur", "Sonraki", "Odak", "Eşitle")
         findViewById<Button>(R.id.btnDoubleTapCycle).text = "2x Tık: ${taps[CapsulePrefs.getDoubleTapAction(this).coerceIn(0, 3)]}"
 
-        val tools = listOf("Fener", "Sessiz", "+5 Dk", "Pano", "Eşitle", "Çaldır", "Odak")
+        val tools = listOf("Fener", "Titreşim", "+5 Dk", "Pano", "Eşitle", "Çaldır", "Odak")
         findViewById<Button>(R.id.btnTool1Cycle).text = "1: ${tools[CapsulePrefs.getToolSlot(this, 1).coerceIn(0, 6)]}"
         findViewById<Button>(R.id.btnTool2Cycle).text = "2: ${tools[CapsulePrefs.getToolSlot(this, 2).coerceIn(0, 6)]}"
         findViewById<Button>(R.id.btnTool3Cycle).text = "3: ${tools[CapsulePrefs.getToolSlot(this, 3).coerceIn(0, 6)]}"
@@ -879,16 +979,98 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<EditText>(R.id.etWhitelistPkgs).setText(CapsulePrefs.getWhitelistPkgs(this))
     }
 
+    private fun cancelShowcaseTour(restore: Boolean) {
+        for (r in tourRunnables) {
+            mainHandler.removeCallbacks(r)
+        }
+        tourRunnables.clear()
+        val wasActive = CapsuleStateBus.tourActive
+        CapsuleStateBus.tourActive = false
+        try {
+            findViewById<TextView>(R.id.tvTourBanner).visibility = View.GONE
+        } catch (_: Exception) {}
+        if (restore && wasActive) {
+            val snap = tourSnapshot
+            tourSnapshot = null
+            if (snap != null) {
+                CapsuleStateBus.trackTitle = snap.trackTitle
+                CapsuleStateBus.trackArtist = snap.trackArtist
+                CapsuleStateBus.isPlaying = snap.isPlaying
+                CapsuleStateBus.trackDurationMs = snap.trackDurationMs
+                CapsuleStateBus.trackPositionMs = snap.trackPositionMs
+                CapsuleStateBus.timerEndAt = snap.timerEndAt
+                CapsuleStateBus.liveActivityKey = snap.liveActivityKey
+                CapsuleStateBus.liveActivityType = snap.liveActivityType
+                CapsuleStateBus.liveActivityTitle = snap.liveActivityTitle
+                CapsuleStateBus.liveActivitySub = snap.liveActivitySub
+                CapsuleStateBus.liveActivityExpiresAt = snap.liveActivityExpiresAt
+                CapsuleStateBus.otpCode = snap.otpCode
+                CapsuleStateBus.otpExpiresAt = snap.otpExpiresAt
+                CapsuleStateBus.notifTitle = snap.notifTitle
+                CapsuleStateBus.notifText = snap.notifText
+                CapsuleStateBus.notifIsVip = snap.notifIsVip
+                CapsuleStateBus.notifAccentColor = snap.notifAccentColor
+                CapsuleStateBus.notifExpiresAt = snap.notifExpiresAt
+                CapsuleStateBus.hwBadgeType = snap.hwBadgeType
+                CapsuleStateBus.hwBadgeTitle = snap.hwBadgeTitle
+                CapsuleStateBus.hwBadgeExpiresAt = snap.hwBadgeExpiresAt
+                CapsuleStateBus.downloadKey = snap.downloadKey
+                CapsuleStateBus.downloadTitle = snap.downloadTitle
+                CapsuleStateBus.downloadProgress = snap.downloadProgress
+                CapsuleStateBus.downloadExpiresAt = snap.downloadExpiresAt
+                CapsuleStateBus.chargeTargetAlertText = snap.chargeTargetAlertText
+                CapsuleStateBus.chargeTargetExpiresAt = snap.chargeTargetExpiresAt
+            }
+            if (isNotificationListenerEnabled()) {
+                CapsuleNotificationListener.refreshNow(this)
+            }
+            CapsuleStateBus.notifyChanged(triggerReveal = false)
+        }
+    }
+
     private fun startShowcaseTour() {
         val banner = findViewById<TextView>(R.id.tvTourBanner)
-        banner.visibility = View.VISIBLE
         if (!CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)) {
+            cancelShowcaseTour(restore = false)
             Toast.makeText(this, "Önce sağ üstten PulseCapsule servisini açın", Toast.LENGTH_SHORT).show()
             return
         }
 
+        cancelShowcaseTour(restore = true)
+        tourSnapshot = TourBusSnapshot(
+            trackTitle = CapsuleStateBus.trackTitle,
+            trackArtist = CapsuleStateBus.trackArtist,
+            isPlaying = CapsuleStateBus.isPlaying,
+            trackDurationMs = CapsuleStateBus.trackDurationMs,
+            trackPositionMs = CapsuleStateBus.trackPositionMs,
+            timerEndAt = CapsuleStateBus.timerEndAt,
+            liveActivityKey = CapsuleStateBus.liveActivityKey,
+            liveActivityType = CapsuleStateBus.liveActivityType,
+            liveActivityTitle = CapsuleStateBus.liveActivityTitle,
+            liveActivitySub = CapsuleStateBus.liveActivitySub,
+            liveActivityExpiresAt = CapsuleStateBus.liveActivityExpiresAt,
+            otpCode = CapsuleStateBus.otpCode,
+            otpExpiresAt = CapsuleStateBus.otpExpiresAt,
+            notifTitle = CapsuleStateBus.notifTitle,
+            notifText = CapsuleStateBus.notifText,
+            notifIsVip = CapsuleStateBus.notifIsVip,
+            notifAccentColor = CapsuleStateBus.notifAccentColor,
+            notifExpiresAt = CapsuleStateBus.notifExpiresAt,
+            hwBadgeType = CapsuleStateBus.hwBadgeType,
+            hwBadgeTitle = CapsuleStateBus.hwBadgeTitle,
+            hwBadgeExpiresAt = CapsuleStateBus.hwBadgeExpiresAt,
+            downloadKey = CapsuleStateBus.downloadKey,
+            downloadTitle = CapsuleStateBus.downloadTitle,
+            downloadProgress = CapsuleStateBus.downloadProgress,
+            downloadExpiresAt = CapsuleStateBus.downloadExpiresAt,
+            chargeTargetAlertText = CapsuleStateBus.chargeTargetAlertText,
+            chargeTargetExpiresAt = CapsuleStateBus.chargeTargetExpiresAt
+        )
+        CapsuleStateBus.tourActive = true
+        banner.visibility = View.VISIBLE
+
         val steps = listOf(
-            "1/7 Liquid Glass Müzik + Ekolayzır" to {
+            "1/7 Müzik + Ses Çubuğu (Simülasyon)" to {
                 CapsuleStateBus.trackTitle = "Meet You At The End"
                 CapsuleStateBus.trackArtist = "Major Moment"
                 CapsuleStateBus.isPlaying = true
@@ -938,13 +1120,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         )
 
         steps.forEachIndexed { idx, (label, action) ->
-            mainHandler.postDelayed({
-                banner.text = "Vitrin Turu: $label"
+            val stepRunnable = Runnable {
+                if (isFinishing || isDestroyed || !CapsuleStateBus.tourActive) return@Runnable
+                banner.text = "Demo Önizleme (Simülasyon): $label"
                 action()
                 if (idx == steps.lastIndex) {
-                    mainHandler.postDelayed({ banner.visibility = View.GONE }, 3500L)
+                    val endRunnable = Runnable {
+                        cancelShowcaseTour(restore = true)
+                    }
+                    tourRunnables.add(endRunnable)
+                    mainHandler.postDelayed(endRunnable, 3500L)
                 }
-            }, idx * 3300L)
+            }
+            tourRunnables.add(stepRunnable)
+            mainHandler.postDelayed(stepRunnable, idx * 3300L)
         }
     }
 
@@ -1008,31 +1197,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun showFirstLaunchProfileWizard() {
-        AlertDialog.Builder(this)
-            .setTitle("PulseCapsule v3.1 Hoş Geldiniz")
-            .setMessage("Bu cihaz hangisi? Boyut, animasyonlar ve butonlar tek dokunuşla cihazınıza göre ayarlansın:")
-            .setPositiveButton("Huawei MatePad / Tablet") { _, _ ->
-                CapsulePrefs.prefs(this).edit()
-                    .putBoolean(CapsulePrefs.KEY_FIRST_WIZARD_DONE, true)
-                    .putBoolean(CapsulePrefs.KEY_PROFILE_IS_TABLET, true)
-                    .apply()
-                CapsulePrefs.setCapWidthDp(this, 248)
-                CapsulePrefs.setExperimentalAnim(this, true)
-                CapsulePrefs.setLiquidGlass(this, true)
-                refreshSettingsWidgets()
-            }
-            .setNegativeButton("Oppo A54 / Telefon") { _, _ ->
-                CapsulePrefs.prefs(this).edit()
-                    .putBoolean(CapsulePrefs.KEY_FIRST_WIZARD_DONE, true)
-                    .putBoolean(CapsulePrefs.KEY_PROFILE_IS_TABLET, false)
-                    .apply()
-                CapsulePrefs.setCapWidthDp(this, 192)
-                CapsulePrefs.setExperimentalAnim(this, false)
-                CapsulePrefs.setLiquidGlass(this, true)
-                refreshSettingsWidgets()
-            }
-            .setCancelable(false)
-            .show()
+        val cfg = resources.configuration
+        val dm = resources.displayMetrics
+        val minWidthDp = minOf(cfg.screenWidthDp, cfg.screenHeightDp)
+        val isLargeScreen = cfg.smallestScreenWidthDp >= 600 || minWidthDp >= 600
+        val recommendedWidthDp = when {
+            isLargeScreen -> 248
+            cfg.screenWidthDp >= 410 && dm.densityDpi <= 440 -> 208
+            else -> 192
+        }
+        CapsulePrefs.prefs(this).edit()
+            .putBoolean(CapsulePrefs.KEY_FIRST_WIZARD_DONE, true)
+            .putBoolean(CapsulePrefs.KEY_PROFILE_IS_TABLET, isLargeScreen)
+            .apply()
+        CapsulePrefs.setCapWidthDp(this, recommendedWidthDp)
+        CapsulePrefs.setExperimentalAnim(this, isLargeScreen)
+        CapsulePrefs.setLiquidGlass(this, true)
+        if (cfg.fontScale > 1.15f) {
+            CapsulePrefs.setCapTextScale(this, 100)
+        }
+        refreshSettingsWidgets()
     }
 
     private fun showUserGuideDialog() {
@@ -1061,7 +1245,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             • Nasıl kullanılır: İki cihaz aynı Wi-Fi veya Hotspot'ta iken Cihazlar sekmesinden 'Şimdi Eşitle'ye dokunun. Ağ yayını engelliyorsa otomatik port taraması devreye girer; isterseniz üstte yazan IP adresini kutuya girip 'IP Kaydet' ile anında bağlayabilirsiniz.
             • Özellikler: Pano gönderme, diğer cihazı çaldırma, uzaktan müzik kontrolü ve dosya/APK aktarımı.
 
-            8. Canlı Sensör, Pusula & Adaptör Skoru
+            8. Canlı Sensör, Pusula & Termal/Güç İndeksi
             • Pil sekmesi adaptör verimlilik skorunu (0-100) ve tahmini süreyi hesaplar.
             • Sensör sekmesi yalnızca açıkken ekran Hz, çözünürlük, pusula ve Wi-Fi ping ölçer; sekmeden çıkınca 0 pil tüketir.
         """.trimIndent()

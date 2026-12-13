@@ -96,56 +96,26 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Veri kaybını önlemek için tabloları silmeden şemayı güvenli şekilde yükselt
+        onCreate(db)
         if (oldVersion < 5) {
-            db.execSQL("DROP TABLE IF EXISTS charge_sessions")
-            db.execSQL("DROP TABLE IF EXISTS remote_summary")
-            db.execSQL("DROP TABLE IF EXISTS remote_events")
-            db.execSQL("""
-                CREATE TABLE IF NOT EXISTS battery_events (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts INTEGER NOT NULL,
-                    level INTEGER NOT NULL,
-                    is_charging INTEGER NOT NULL,
-                    temp_tenths INTEGER NOT NULL,
-                    voltage_mv INTEGER NOT NULL,
-                    current_ma INTEGER NOT NULL
-                )
-            """)
-            db.execSQL("""
-                CREATE TABLE charge_sessions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    start_ts INTEGER NOT NULL,
-                    end_ts INTEGER NOT NULL,
-                    start_level INTEGER NOT NULL,
-                    end_level INTEGER NOT NULL,
-                    max_temp INTEGER NOT NULL,
-                    plug_type TEXT NOT NULL,
-                    avg_watt_tenths INTEGER NOT NULL
-                )
-            """)
-            db.execSQL("""
-                CREATE TABLE remote_summary (
-                    id INTEGER PRIMARY KEY,
-                    device_name TEXT NOT NULL,
-                    last_sync_ts INTEGER NOT NULL,
-                    level INTEGER NOT NULL,
-                    is_charging INTEGER NOT NULL,
-                    temp_tenths INTEGER NOT NULL,
-                    voltage_mv INTEGER NOT NULL,
-                    current_ma INTEGER NOT NULL
-                )
-            """)
-            db.execSQL("""
-                CREATE TABLE remote_events (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts INTEGER NOT NULL,
-                    level INTEGER NOT NULL,
-                    is_charging INTEGER NOT NULL,
-                    temp_tenths INTEGER NOT NULL,
-                    voltage_mv INTEGER NOT NULL,
-                    current_ma INTEGER NOT NULL
-                )
-            """)
+            ensureColumn(db, "charge_sessions", "avg_watt_tenths", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, "charge_sessions", "plug_type", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "battery_events", "voltage_mv", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, "battery_events", "current_ma", "INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    private fun ensureColumn(db: SQLiteDatabase, table: String, column: String, definition: String) {
+        val cols = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0) cols.add(c.getString(nameIdx))
+            }
+        }
+        if (!cols.contains(column)) {
+            db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
         }
     }
 
@@ -295,14 +265,18 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             sessions.map { it.avgWattTenths / 10.0 }.average()
         } else currentWatt
 
-        // Adaptör & Kablo Verimlilik Skoru (0-100)
+        // Batarya tarafı Termal & Güç Dengesi İndeksi (priz/kablo kaybını değil, sadece cihaz içi W ve °C dengesini yansıtır)
         val tempPenalty = ((peakTempTenths - 340).coerceAtLeast(0) / 3).coerceAtMost(35)
-        val wattBonus = if (isChargingNow) (currentWatt * 2.2).toInt().coerceIn(0, 28) else (avgSessionWatt * 1.8).toInt().coerceIn(0, 22)
-        val score = (75 + wattBonus - tempPenalty).coerceIn(30, 100)
+        val measuredWatt = if (isChargingNow) currentWatt else avgSessionWatt
+        val wattBonus = (measuredWatt * 2.0).toInt().coerceIn(0, 25)
+        val hasThermalBase = isChargingNow || sessions.isNotEmpty()
+        val score = if (hasThermalBase) (75 + wattBonus - tempPenalty).coerceIn(30, 100) else 0
         val label = when {
-            score >= 86 -> "Mükemmel • Soğuk & Verimli"
-            score >= 68 -> "İyi • Dengeli"
-            else -> "Zayıf / Isınıyor"
+            !isChargingNow && sessions.isEmpty() -> "Şarjda Değil"
+            !isChargingNow -> "Son Şarj: ${String.format("%.1f", avgSessionWatt)}W"
+            score >= 86 -> "Serin & Hızlı"
+            score >= 68 -> "Dengeli"
+            else -> "Isınma Eğilimi"
         }
 
         val insight = when {
@@ -312,35 +286,90 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             else -> "Son ${sessions.size} şarj oturumu stabil (${String.format("%.1f", avgSessionWatt)}W ort.)."
         }
 
-        // Tahmini kalan / dolum süresi
+        // Gerçek kesintisiz (ardışık) örneklere dayalı kalan/dolum tahmini; yeterli veri yoksa uydurma sabit kullanmaz
         val estText = if (isChargingNow) {
-            val ratePerHour = if (sessions.isNotEmpty()) {
-                val s = sessions.first()
-                val hrs = ((s.endTs - s.startTs) / 3_600_000.0).coerceAtLeast(0.05)
-                ((s.endLevel - s.startLevel) / hrs).coerceIn(18.0, 95.0)
-            } else 42.0
-            val mins = (((100 - currentPct).coerceAtLeast(0) / ratePerHour) * 60).toInt()
-            "Tam şarja tahmini: ~$mins dk"
+            val chgBlock = events.takeWhile { it.isCharging }
+            val liveRate = if (chgBlock.size >= 2) {
+                val oldest = chgBlock.last()
+                val newest = chgBlock.first()
+                val hrs = (newest.timestamp - oldest.timestamp) / 3_600_000.0
+                val gained = newest.level - oldest.level
+                if (hrs >= 0.05 && gained >= 1) (gained / hrs).coerceIn(2.0, 180.0) else null
+            } else null
+
+            val ratePerHour = liveRate ?: sessions.firstOrNull()?.let { s ->
+                val hrs = (s.endTs - s.startTs) / 3_600_000.0
+                val gained = s.endLevel - s.startLevel
+                if (hrs >= 0.05 && gained >= 1) (gained / hrs).coerceIn(2.0, 180.0) else null
+            }
+
+            if (ratePerHour != null) {
+                val mins = (((100 - currentPct).coerceAtLeast(0) / ratePerHour) * 60).toInt()
+                "Tam şarja tahmini: ~$mins dk"
+            } else {
+                "Şarj hızı ölçülüyor..."
+            }
         } else {
-            val disEvents = events.filter { !it.isCharging }
-            val drainPerHour = if (disEvents.size >= 4) {
-                val first = disEvents.last()
-                val last = disEvents.first()
-                val hrs = ((last.timestamp - first.timestamp) / 3_600_000.0).coerceAtLeast(0.2)
-                (abs(first.level - last.level) / hrs).coerceIn(4.0, 25.0)
-            } else 10.5
-            val hrsLeft = currentPct / drainPerHour
-            val h = hrsLeft.toInt()
-            val m = ((hrsLeft - h) * 60).toInt()
-            "Tahmini kalan kullanım: ~${h} sa ${m} dk"
+            val disBlock = events.takeWhile { !it.isCharging }
+            val drainPerHour = if (disBlock.size >= 2) {
+                val oldest = disBlock.last()
+                val newest = disBlock.first()
+                val hrs = (newest.timestamp - oldest.timestamp) / 3_600_000.0
+                val dropped = oldest.level - newest.level
+                if (hrs >= (10.0 / 60.0) && dropped >= 1) (dropped / hrs).coerceIn(1.0, 60.0) else null
+            } else null
+
+            if (drainPerHour != null) {
+                val hrsLeft = currentPct / drainPerHour
+                val h = hrsLeft.toInt()
+                val m = ((hrsLeft - h) * 60).toInt()
+                "Tahmini kalan kullanım: ~${h} sa ${m} dk"
+            } else {
+                "Kullanım tahmini için veri toplanıyor"
+            }
         }
 
         return BatteryHealthReport(score, label, avgSessionWatt, peakTempC, insight, estText)
     }
 
     @Synchronized
+    fun clearLocal() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("battery_events", null, null)
+            db.delete("charge_sessions", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun clearRemote() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("remote_summary", null, null)
+            db.delete("remote_events", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
     fun clearAll() {
-        writableDatabase.delete("battery_events", null, null)
-        writableDatabase.delete("charge_sessions", null, null)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("battery_events", null, null)
+            db.delete("charge_sessions", null, null)
+            db.delete("remote_summary", null, null)
+            db.delete("remote_events", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 }
