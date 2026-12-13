@@ -74,7 +74,7 @@ object LanTransfer {
         Thread({
             try {
                 val apkFile = File(ctx.applicationInfo.sourceDir)
-                sendFileStream(ctx, "Pulse_v4.0.apk", apkFile.length(), FileInputStream(apkFile), onDone)
+                sendFileStream(ctx, "Pulse_v4.3.apk", apkFile.length(), FileInputStream(apkFile), onDone)
             } catch (e: Exception) {
                 onDone(false, "APK okunamadı: ${e.message}")
             }

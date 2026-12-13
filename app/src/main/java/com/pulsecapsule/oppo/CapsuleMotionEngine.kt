@@ -14,6 +14,9 @@ import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.Interpolator
 import android.view.animation.OvershootInterpolator
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.cos
 import kotlin.math.exp
@@ -34,6 +37,7 @@ private class SpringInterpolator(
 class CapsuleMotionEngine {
 
     private val activeAnimators = CopyOnWriteArrayList<Animator>()
+    private val activeSprings = CopyOnWriteArrayList<SpringAnimation>()
     private val activeViews = CopyOnWriteArrayList<View>()
     private var colorFadeAnim: ValueAnimator? = null
     private var haloAnim: ValueAnimator? = null
@@ -58,7 +62,29 @@ class CapsuleMotionEngine {
         })
     }
 
+    private fun launchSpring(
+        view: View,
+        prop: DynamicAnimation.ViewProperty,
+        finalPos: Float,
+        stiffness: Float,
+        dampingRatio: Float
+    ) {
+        val spring = SpringAnimation(view, prop, finalPos).apply {
+            spring = SpringForce(finalPos).apply {
+                this.stiffness = stiffness
+                this.dampingRatio = dampingRatio
+            }
+            addEndListener { anim, _, _, _ -> activeSprings.remove(anim) }
+        }
+        activeSprings.add(spring)
+        spring.start()
+    }
+
     fun cancelAll(root: View? = null) {
+        for (sp in activeSprings.toList()) {
+            try { sp.cancel() } catch (_: Exception) {}
+        }
+        activeSprings.clear()
         for (anim in activeAnimators.toList()) {
             try { anim.cancel() } catch (_: Exception) {}
         }
@@ -118,20 +144,27 @@ class CapsuleMotionEngine {
         target.scaleX = if (experimental) 0.78f else 0.90f
         target.scaleY = if (experimental) 0.70f else 0.88f
 
-        val interp: Interpolator = if (experimental) {
-            SpringInterpolator(damping = 0.72f, frequency = if (isExpand) 1.45f else 1.65f)
+        if (experimental) {
+            val stiffness = ((if (isExpand) 360f else 440f) / speedMul).coerceIn(220f, 650f)
+            val damping = if (isExpand) 0.72f else 0.68f
+            target.animate()
+                .alpha(1f)
+                .setDuration((dur * 0.7f).toLong().coerceAtLeast(100L))
+                .setInterpolator(DecelerateInterpolator(1.6f))
+                .start()
+            launchSpring(target, DynamicAnimation.SCALE_X, 1f, stiffness, damping)
+            launchSpring(target, DynamicAnimation.SCALE_Y, 1f, stiffness, damping)
+            launchSpring(target, DynamicAnimation.TRANSLATION_Y, 0f, stiffness, damping)
         } else {
-            DecelerateInterpolator(1.8f)
+            target.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .setDuration(dur)
+                .setInterpolator(DecelerateInterpolator(1.8f))
+                .start()
         }
-
-        target.animate()
-            .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .translationY(0f)
-            .setDuration(dur)
-            .setInterpolator(interp)
-            .start()
 
         if (isExpand && target is ViewGroup) {
             staggerChildrenIn(target, speedMul)
@@ -287,18 +320,20 @@ class CapsuleMotionEngine {
         enableSweep: Boolean,
         ambientTintColor: Int = 0
     ) {
-        val themeId = CapsulePrefs.getThemeId(ctx)
+        val isExpanded = target.id == R.id.layoutExpanded
+        val islandId = if (isExpanded) CapsulePrefs.getExpIslandTheme(ctx) else CapsulePrefs.getMiniIslandTheme(ctx)
+        val islandSpec = ThemeRegistry.getIslandTheme(islandId)
         val endCol = targetColors.firstOrNull() ?: SafeSystemBridge.themeAccentColor(ctx)
-        val sig = "${target.id}|$themeId|$endCol|$cornerPx|$borderWidthPx|$isLiquid|$opacityPct|$nightAmoled|$ambientTintColor"
+        val sig = "${target.id}|$islandId|$endCol|$cornerPx|$borderWidthPx|$isLiquid|$opacityPct|$nightAmoled|$ambientTintColor"
         if (sig == lastBgSignature && target.background != null) return
         lastBgSignature = sig
 
         val bg = SafeSystemBridge.buildCapsuleBackground(
-            ctx, intArrayOf(endCol), cornerPx, borderWidthPx, isLiquid, opacityPct, nightAmoled, ambientTintColor
+            ctx, intArrayOf(endCol), cornerPx, borderWidthPx, isLiquid, opacityPct, nightAmoled, ambientTintColor, isExpanded
         )
         target.background = bg
 
-        if (!CapsulePrefs.isExperimentalAnim(ctx) || !enableSweep || currentGlowColor == endCol) {
+        if (!CapsulePrefs.isExperimentalAnim(ctx) || !enableSweep || !islandSpec.isAdaptiveAlbum || currentGlowColor == endCol) {
             currentGlowColor = endCol
             return
         }
@@ -322,12 +357,52 @@ class CapsuleMotionEngine {
     fun applySquish(ctx: Context, v: View, pressed: Boolean) {
         if (!CapsulePrefs.isExperimentalAnim(ctx)) return
         trackView(v)
-        val s = if (pressed) 0.95f else 1f
-        v.animate()
-            .scaleX(s)
-            .scaleY(s)
-            .setDuration(if (pressed) 105L else 180L)
-            .setInterpolator(if (pressed) DecelerateInterpolator() else SpringInterpolator(0.72f, 1.8f))
-            .start()
+        val s = if (pressed) 0.94f else 1f
+        if (pressed) {
+            v.animate()
+                .scaleX(s)
+                .scaleY(s)
+                .setDuration(95L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            launchSpring(v, DynamicAnimation.SCALE_X, 1f, SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+            launchSpring(v, DynamicAnimation.SCALE_Y, 1f, SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+        }
+    }
+
+    fun animateWindowSnap(
+        wm: android.view.WindowManager,
+        root: View,
+        params: android.view.WindowManager.LayoutParams,
+        targetX: Int,
+        targetY: Int,
+        onComplete: () -> Unit
+    ) {
+        val startX = params.x
+        val startY = params.y
+        if (startX == targetX && startY == targetY) {
+            onComplete()
+            return
+        }
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260L
+            interpolator = SpringInterpolator(damping = 0.74f, frequency = 1.4f)
+            addUpdateListener { va ->
+                val f = va.animatedFraction
+                params.x = startX + ((targetX - startX) * f).toInt()
+                params.y = startY + ((targetY - startY) * f).toInt()
+                try {
+                    if (root.isAttachedToWindow) wm.updateViewLayout(root, params)
+                } catch (_: Exception) {}
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    onComplete()
+                }
+            })
+        }
+        trackAnimator(anim)
+        anim.start()
     }
 }

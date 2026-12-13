@@ -213,12 +213,14 @@ object SafeSystemBridge {
         }
     }
 
-    fun applyLiquidGlassWindowBlur(wm: WindowManager, root: View, params: WindowManager.LayoutParams, enabled: Boolean) {
+    fun applyLiquidGlassWindowBlur(wm: WindowManager, root: View, params: WindowManager.LayoutParams, enabled: Boolean, radiusPx: Int = 18) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
+                val crossBlurAllowed = try { wm.isCrossWindowBlurEnabled } catch (_: Exception) { true }
+                val active = enabled && crossBlurAllowed
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-                params.blurBehindRadius = if (enabled) 14 else 0
-                if (enabled) {
+                params.blurBehindRadius = if (active) radiusPx else 0
+                if (active) {
                     params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                 } else {
                     params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
@@ -244,57 +246,92 @@ object SafeSystemBridge {
         isLiquid: Boolean,
         opacityPct: Int,
         nightAmoled: Boolean,
-        ambientTintColor: Int = 0
+        ambientTintColor: Int = 0,
+        isExpanded: Boolean = false
     ): Drawable {
-        val themeId = CapsulePrefs.getThemeId(ctx)
+        val islandId = if (isExpanded) CapsulePrefs.getExpIslandTheme(ctx) else CapsulePrefs.getMiniIslandTheme(ctx)
+        val spec = ThemeRegistry.getIslandTheme(islandId)
+
         val alphaTop = when {
-            nightAmoled || themeId == 2 -> 244
-            isLiquid -> ((opacityPct * 165) / 100).coerceIn(26, 195)
-            else -> ((opacityPct * 238) / 100).coerceIn(50, 246)
+            nightAmoled || islandId == 0 -> 248
+            isLiquid -> ((opacityPct * 165) / 100).coerceIn(32, 200)
+            else -> ((opacityPct * 240) / 100).coerceIn(60, 248)
         }
-        val alphaBot = (alphaTop * 0.78f).toInt().coerceIn(18, 246)
+        val alphaBot = (alphaTop * 0.84f).toInt().coerceIn(24, 248)
 
-        val (baseTopRgb, baseBotRgb) = when {
-            nightAmoled || themeId == 2 -> Triple(4, 5, 8) to Triple(2, 3, 5)
-            themeId == 1 -> if (isLiquid) Triple(34, 38, 46) to Triple(18, 20, 26) else Triple(22, 24, 29) to Triple(13, 15, 18)
-            else -> if (isLiquid) Triple(26, 36, 54) to Triple(14, 20, 32) else Triple(13, 18, 26) to Triple(9, 12, 18)
+        var colTop = if (nightAmoled) Color.argb(alphaTop, 3, 4, 7) else Color.argb(
+            alphaTop,
+            Color.red(spec.topColor),
+            Color.green(spec.topColor),
+            Color.blue(spec.topColor)
+        )
+        var colBot = if (nightAmoled) Color.argb(alphaBot, 1, 2, 4) else Color.argb(
+            alphaBot,
+            Color.red(spec.botColor),
+            Color.green(spec.botColor),
+            Color.blue(spec.botColor)
+        )
+
+        if (ambientTintColor != 0 && !nightAmoled && islandId != 0 && !spec.isLight) {
+            val ratio = if (spec.isAdaptiveAlbum) 0.24f else 0.12f
+            colTop = blendColor(colTop, ambientTintColor, ratio)
+            colBot = blendColor(colBot, ambientTintColor, ratio * 0.6f)
         }
 
-        var colTop = Color.argb(alphaTop, baseTopRgb.first, baseTopRgb.second, baseTopRgb.third)
-        var colBot = Color.argb(alphaBot, baseBotRgb.first, baseBotRgb.second, baseBotRgb.third)
-
-        if (ambientTintColor != 0 && !nightAmoled && themeId != 2) {
-            colTop = blendColor(colTop, ambientTintColor, 0.16f)
-            colBot = blendColor(colBot, ambientTintColor, 0.08f)
+        val activeBorderCol = when {
+            spec.isAdaptiveAlbum && ambientTintColor != 0 -> ambientTintColor
+            spec.isAdaptiveAlbum && colors.isNotEmpty() -> colors.first()
+            else -> spec.borderColors.firstOrNull() ?: 0xFF64748B.toInt()
         }
 
-        val rawStroke = colors.firstOrNull() ?: 0xFF64748B.toInt()
-        val strokeAlpha = if (nightAmoled || themeId == 2) 95 else if (isLiquid) 105 else 130
-        val strokeCol = Color.argb(strokeAlpha, Color.red(rawStroke), Color.green(rawStroke), Color.blue(rawStroke))
+        val strokeAlpha = when {
+            nightAmoled -> 85
+            spec.isNeon -> 225
+            isLiquid -> 125
+            else -> 155
+        }
+        val strokeCol = Color.argb(
+            strokeAlpha,
+            Color.red(activeBorderCol),
+            Color.green(activeBorderCol),
+            Color.blue(activeBorderCol)
+        )
+
+        val effectiveBorderW = if (spec.isNeon) (borderWidthPx + 1).coerceAtMost(6) else borderWidthPx
 
         val body = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(colTop, colBot)).apply {
             cornerRadius = cornerPx
-            setStroke(borderWidthPx, strokeCol)
+            setStroke(effectiveBorderW, strokeCol)
         }
 
-        val rimAlphaTop = if (nightAmoled) 0x14 else if (isLiquid) 0x38 else 0x22
+        if (!nightAmoled && spec.borderColors.size >= 2 && (spec.isNeon || spec.id == 3)) {
+            val rimAlphaTop = if (spec.isLight) 0x55 else if (isLiquid) 0x42 else 0x2A
+            val b0 = spec.borderColors[0]
+            val b1 = spec.borderColors.last()
+            val accentRim = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.argb(rimAlphaTop, Color.red(b0), Color.green(b0), Color.blue(b0)),
+                    Color.argb(rimAlphaTop / 2, Color.red(b1), Color.green(b1), Color.blue(b1))
+                )
+            ).apply {
+                cornerRadius = cornerPx
+            }
+            return android.graphics.drawable.LayerDrawable(arrayOf(body, accentRim))
+        }
+
+        val rimAlphaTop = if (nightAmoled) 0x12 else if (spec.isLight) 0x55 else if (isLiquid) 0x38 else 0x22
         val specularRim = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
                 Color.argb(rimAlphaTop, 255, 255, 255),
-                Color.argb(0x08, 255, 255, 255),
-                Color.TRANSPARENT
+                0x00FFFFFF
             )
         ).apply {
-            cornerRadius = (cornerPx - 1f).coerceAtLeast(4f)
+            cornerRadius = cornerPx
         }
-
-        val layer = LayerDrawable(arrayOf<Drawable>(body, specularRim))
-        val insetPx = (ctx.resources.displayMetrics.density * 1f).toInt().coerceAtLeast(1)
-        layer.setLayerInset(1, insetPx, insetPx, insetPx, insetPx)
-        return layer
+        return android.graphics.drawable.LayerDrawable(arrayOf(body, specularRim))
     }
-
 
     fun getLocalIpv4(): String {
         try {

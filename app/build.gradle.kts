@@ -11,8 +11,8 @@ android {
         applicationId = "com.pulsecapsule.oppo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "4.0"
+        versionCode = 10
+        versionName = "4.3"
     }
 
     buildTypes {
@@ -43,5 +43,7 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("com.airbnb.android:lottie:6.6.2")
+    implementation("androidx.dynamicanimation:dynamicanimation-ktx:1.0.0-alpha03")
     testImplementation("junit:junit:4.13.2")
 }

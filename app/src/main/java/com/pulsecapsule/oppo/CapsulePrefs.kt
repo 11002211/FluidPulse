@@ -35,6 +35,9 @@ object CapsulePrefs {
     const val KEY_CAP_BORDER_W = "cap_border_w"
     const val KEY_CAP_TEXT_SCALE = "cap_text_scale"
     const val KEY_THEME_ID = "theme_id"
+    const val KEY_MENU_LAYOUT_MODE = "menu_layout_mode"
+    const val KEY_MINI_ISLAND_THEME = "mini_island_theme"
+    const val KEY_EXP_ISLAND_THEME = "exp_island_theme"
     const val KEY_ICON_STYLE = "icon_style"
     const val KEY_HAPTIC = "haptic_enabled"
     const val KEY_FOCUS_MODE = "focus_mode"
@@ -190,8 +193,17 @@ object CapsulePrefs {
     fun getCapTextScale(ctx: Context) = safeInt(ctx, KEY_CAP_TEXT_SCALE, 100).coerceIn(85, 120)
     fun setCapTextScale(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_TEXT_SCALE, v).apply()
 
-    fun getThemeId(ctx: Context) = safeInt(ctx, KEY_THEME_ID, 0)
-    fun setThemeId(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_THEME_ID, v).apply()
+    fun getThemeId(ctx: Context) = safeInt(ctx, KEY_THEME_ID, 0).coerceIn(0, 8)
+    fun setThemeId(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_THEME_ID, v.coerceIn(0, 8)).apply()
+
+    fun getMenuLayoutMode(ctx: Context) = safeInt(ctx, KEY_MENU_LAYOUT_MODE, 0).coerceIn(0, 4)
+    fun setMenuLayoutMode(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_MENU_LAYOUT_MODE, v.coerceIn(0, 4)).apply()
+
+    fun getMiniIslandTheme(ctx: Context) = safeInt(ctx, KEY_MINI_ISLAND_THEME, 2).coerceIn(0, 13)
+    fun setMiniIslandTheme(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_MINI_ISLAND_THEME, v.coerceIn(0, 13)).apply()
+
+    fun getExpIslandTheme(ctx: Context) = safeInt(ctx, KEY_EXP_ISLAND_THEME, 3).coerceIn(0, 13)
+    fun setExpIslandTheme(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_EXP_ISLAND_THEME, v.coerceIn(0, 13)).apply()
 
     fun getIconStyle(ctx: Context) = safeInt(ctx, KEY_ICON_STYLE, 0)
     fun setIconStyle(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_ICON_STYLE, v).apply()

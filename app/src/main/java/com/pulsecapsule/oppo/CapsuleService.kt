@@ -33,7 +33,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.ContextThemeWrapper
+import android.transition.ChangeBounds
+import android.transition.Fade
+import android.transition.TransitionManager
+import android.transition.TransitionSet
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.animation.DecelerateInterpolator
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -50,6 +56,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieDrawable
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.imageview.ShapeableImageView
 import java.text.SimpleDateFormat
@@ -106,6 +114,9 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private lateinit var seekExpVolume: SeekBar
 
     private lateinit var imgMiniIcon: ShapeableImageView
+    private lateinit var lottieMiniIcon: LottieAnimationView
+    private lateinit var lottieMiniEq: LottieAnimationView
+    private var currentLottieIconRes = 0
     private lateinit var tvMiniText: TextView
     private lateinit var tvMiniSub: TextView
     private lateinit var tvMiniRight: TextView
@@ -426,6 +437,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         seekExpVolume = rootView.findViewById(R.id.seekExpVolume)
 
         imgMiniIcon = rootView.findViewById(R.id.imgMiniIcon)
+        lottieMiniIcon = rootView.findViewById(R.id.lottieMiniIcon)
+        lottieMiniEq = rootView.findViewById(R.id.lottieMiniEq)
         tvMiniText = rootView.findViewById(R.id.tvMiniText)
         tvMiniSub = rootView.findViewById(R.id.tvMiniSub)
         tvMiniRight = rootView.findViewById(R.id.tvMiniRight)
@@ -689,9 +702,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     motion.applySquish(this, v, false)
                     if (moved && CapsulePrefs.isDragMode(this)) {
                         cancelPendingSingleTap()
-                        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                        CapsulePrefs.setPosX(this, params.x, isLand)
-                        CapsulePrefs.setPosY(this, params.y, isLand)
+                        snapDragPositionWithSpring()
                     } else {
                         val existing = pendingSingleTapRunnable
                         if (existing != null) {
@@ -804,9 +815,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
                     if (moved && CapsulePrefs.isDragMode(this)) {
                         cancelPendingSingleTap()
-                        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                        CapsulePrefs.setPosX(this, params.x, isLand)
-                        CapsulePrefs.setPosY(this, params.y, isLand)
+                        snapDragPositionWithSpring()
                     } else if (!CapsulePrefs.isDragMode(this) && abs(dy) > abs(dx) && abs(dy) > vertSwipeThresh) {
                         cancelPendingSingleTap()
                         if (dy < 0f) {
@@ -906,6 +915,50 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         } catch (_: Exception) {}
     }
 
+    private fun performSoftHaptic(view: View, isConfirm: Boolean = false) {
+        try {
+            val code = if (isConfirm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                HapticFeedbackConstants.CONTEXT_CLICK
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            view.performHapticFeedback(code)
+        } catch (_: Exception) {}
+    }
+
+    private fun beginMorphTransition() {
+        try {
+            if (!CapsulePrefs.isEcoMode(this) && ::rootView.isInitialized && rootView.isAttachedToWindow) {
+                (rootView as? ViewGroup)?.let { group ->
+                    val ts = TransitionSet().apply {
+                        ordering = TransitionSet.ORDERING_TOGETHER
+                        addTransition(ChangeBounds())
+                        addTransition(Fade())
+                        duration = 210L
+                        interpolator = DecelerateInterpolator(1.6f)
+                    }
+                    TransitionManager.beginDelayedTransition(group, ts)
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun snapDragPositionWithSpring() {
+        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val curW = rootView.width.coerceAtLeast((76 * resources.displayMetrics.density).toInt())
+        val curH = rootView.height.coerceAtLeast((40 * resources.displayMetrics.density).toInt())
+        val targetX = params.x.coerceIn(10, (screenW - curW - 10).coerceAtLeast(10))
+        val targetY = params.y.coerceIn(0, (screenH - curH - 20).coerceAtLeast(0))
+        motion.animateWindowSnap(windowManager, rootView, params, targetX, targetY) {
+            CapsulePrefs.setPosX(this, targetX, isLand)
+            CapsulePrefs.setPosY(this, targetY, isLand)
+        }
+    }
+
     private fun showMiniAnimated(customHideMs: Long? = null) {
         if (CapsuleStateBus.isMainActivityForeground && !CapsulePrefs.isPreviewTouch(this) && !CapsuleStateBus.tourActive) {
             if (currentMode != CapsuleMode.DOT) collapseAnimatedToDot()
@@ -918,13 +971,14 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         layoutExpanded.animate().cancel()
         layoutMiniRow.animate().cancel()
+        beginMorphTransition()
         currentMode = CapsuleMode.MINI
         layoutDot.visibility = View.GONE
         layoutExpanded.visibility = View.GONE
         layoutMiniRow.visibility = View.VISIBLE
 
         updateWindowPositionForMode(CapsuleMode.MINI)
-        SafeSystemBridge.applyLiquidGlassWindowBlur(windowManager, rootView, params, CapsulePrefs.isLiquidGlass(this))
+        SafeSystemBridge.applyLiquidGlassWindowBlur(windowManager, rootView, params, CapsulePrefs.isLiquidGlass(this), radiusPx = 16)
         updateLiveMetrics()
         bindCurrentContent()
         motion.animateModeReveal(this, layoutMiniRow, isExpand = false)
@@ -937,13 +991,15 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun showExpandedAnimated() {
         layoutExpanded.animate().cancel()
         layoutMiniRow.animate().cancel()
+        beginMorphTransition()
+        performSoftHaptic(rootView, isConfirm = false)
         currentMode = CapsuleMode.EXPANDED
         layoutDot.visibility = View.GONE
         layoutMiniRow.visibility = View.GONE
         layoutExpanded.visibility = View.VISIBLE
 
         updateWindowPositionForMode(CapsuleMode.EXPANDED)
-        SafeSystemBridge.applyLiquidGlassWindowBlur(windowManager, rootView, params, CapsulePrefs.isLiquidGlass(this))
+        SafeSystemBridge.applyLiquidGlassWindowBlur(windowManager, rootView, params, CapsulePrefs.isLiquidGlass(this), radiusPx = 24)
         updateLiveMetrics()
         bindToolButtonStates()
         bindCurrentContent()
@@ -955,6 +1011,9 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun collapseAnimatedToDot() {
+        if (currentMode == CapsuleMode.EXPANDED && ::rootView.isInitialized) {
+            performSoftHaptic(rootView, isConfirm = false)
+        }
         val activeView = when (currentMode) {
             CapsuleMode.EXPANDED -> layoutExpanded
             CapsuleMode.MINI -> layoutMiniRow
@@ -1041,6 +1100,32 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         return hr >= 23 || hr < 7
     }
 
+    private fun showLottieIcon(resId: Int, loop: Boolean = true) {
+        imgMiniIcon.visibility = View.GONE
+        lottieMiniIcon.visibility = View.VISIBLE
+        if (currentLottieIconRes != resId) {
+            currentLottieIconRes = resId
+            try {
+                lottieMiniIcon.setAnimation(resId)
+                lottieMiniIcon.repeatCount = if (loop) LottieDrawable.INFINITE else 0
+                lottieMiniIcon.playAnimation()
+            } catch (_: Exception) {
+                hideLottieIcon()
+            }
+        } else if (loop && !lottieMiniIcon.isAnimating) {
+            try { lottieMiniIcon.playAnimation() } catch (_: Exception) {}
+        }
+    }
+
+    private fun hideLottieIcon() {
+        if (currentLottieIconRes != 0) {
+            try { lottieMiniIcon.cancelAnimation() } catch (_: Exception) {}
+            currentLottieIconRes = 0
+        }
+        lottieMiniIcon.visibility = View.GONE
+        imgMiniIcon.visibility = View.VISIBLE
+    }
+
     private fun bindCurrentContent() {
         val now = System.currentTimeMillis()
         val hasCall = CapsuleStateBus.callExpiresAt > now
@@ -1088,7 +1173,21 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         progressCapsuleBottom.progressTintList = tintList
         seekExpMusic.progressTintList = tintList
         seekExpVolume.progressTintList = tintList
-        tvExpAudioOut.setTextColor(themeAccent)
+        val miniSpec = ThemeRegistry.getIslandTheme(CapsulePrefs.getMiniIslandTheme(this))
+        val expSpec = ThemeRegistry.getIslandTheme(CapsulePrefs.getExpIslandTheme(this))
+        val miniPrim = if (night) 0xFFF8FAFC.toInt() else miniSpec.textPrimary
+        val miniSec = if (night) 0xFFCBD5E1.toInt() else miniSpec.textSecondary
+        val expPrim = if (night) 0xFFF8FAFC.toInt() else expSpec.textPrimary
+        val expSec = if (night) 0xFFCBD5E1.toInt() else expSpec.textSecondary
+        tvMiniText.setTextColor(miniPrim)
+        tvMiniSub.setTextColor(miniSec)
+        tvMiniRight.setTextColor(miniSec)
+        tvExpTitle.setTextColor(expPrim)
+        tvExpSubtitle.setTextColor(expSec)
+        tvExpBatteryInfo.setTextColor(expSec)
+        tvExpPosTime.setTextColor(expSec)
+        tvExpDurTime.setTextColor(expSec)
+        tvExpAudioOut.setTextColor(if (expSpec.isLight && !night) 0xFF2563EB.toInt() else themeAccent)
         eqBar1.backgroundTintList = tintList
         eqBar2.backgroundTintList = tintList
         eqBar3.backgroundTintList = tintList
@@ -1131,31 +1230,36 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         when {
             hasCall -> {
+                hideLottieIcon()
                 imgMiniIcon.setImageResource(R.drawable.ic_vec_call)
                 tvMiniText.text = CapsuleStateBus.callText
                 tvMiniRight.text = "Arama"
             }
             hasRemoteAlert -> {
+                hideLottieIcon()
                 imgMiniIcon.setImageResource(R.drawable.ic_vec_devices)
                 tvMiniText.text = CapsuleStateBus.remotePeerAlertText
                 tvMiniRight.text = "Wi-Fi"
             }
             hasHw -> {
+                hideLottieIcon()
                 imgMiniIcon.setImageResource(if (CapsuleStateBus.hwBadgeType == 2) R.drawable.ic_vec_pencil else R.drawable.ic_vec_keyboard)
                 tvMiniText.text = CapsuleStateBus.hwBadgeTitle
                 tvMiniRight.text = "Bağlı"
             }
             hasBt -> {
-                imgMiniIcon.setImageResource(R.drawable.ic_vec_bt)
+                showLottieIcon(R.raw.lottie_bluetooth, loop = true)
                 tvMiniText.text = CapsuleStateBus.btDeviceName
                 tvMiniRight.text = "Bağlı"
             }
             hasVol -> {
+                hideLottieIcon()
                 imgMiniIcon.setImageResource(R.drawable.ic_vec_volume)
                 tvMiniText.text = "Ses Düzeyi"
                 tvMiniRight.text = "%${CapsuleStateBus.volumePercent}"
             }
             hasLive -> {
+                hideLottieIcon()
                 val ic = when (CapsuleStateBus.liveActivityType) {
                     1 -> R.drawable.ic_vec_nav
                     2 -> R.drawable.ic_vec_delivery
@@ -1166,45 +1270,71 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 tvMiniRight.text = CapsuleStateBus.liveActivitySub.take(12)
             }
             hasNotif -> {
-                if (CapsuleStateBus.notifIcon != null) imgMiniIcon.setImageBitmap(CapsuleStateBus.notifIcon)
-                else imgMiniIcon.setImageResource(R.drawable.ic_vec_capsule)
+                if (CapsuleStateBus.notifIcon != null && !CapsuleStateBus.notifIsVip) {
+                    hideLottieIcon()
+                    imgMiniIcon.setImageBitmap(CapsuleStateBus.notifIcon)
+                } else {
+                    showLottieIcon(R.raw.lottie_notification, loop = false)
+                }
                 tvMiniText.text = if (CapsuleStateBus.notifIsVip) "★ ${CapsuleStateBus.notifTitle}" else CapsuleStateBus.notifTitle
                 tvMiniSub.text = CapsuleStateBus.notifText
                 tvMiniRight.text = ""
             }
             hasDownload && !hasMusic -> {
+                hideLottieIcon()
                 imgMiniIcon.setImageResource(R.drawable.ic_vec_download)
                 tvMiniText.text = CapsuleStateBus.downloadTitle
                 tvMiniRight.text = if (lastSpeedStr.isNotEmpty()) "${CapsuleStateBus.downloadProgress}% • $lastSpeedStr" else "%${CapsuleStateBus.downloadProgress}"
             }
             hasTargetAlert -> {
-                imgMiniIcon.setImageResource(R.drawable.ic_vec_charge)
+                showLottieIcon(R.raw.lottie_checkmark, loop = false)
                 tvMiniText.text = CapsuleStateBus.chargeTargetAlertText
                 tvMiniRight.text = "Hazır"
             }
             hasMusic -> {
+                hideLottieIcon()
                 if (art != null) imgMiniIcon.setImageBitmap(art) else imgMiniIcon.setImageResource(R.drawable.ic_vec_play)
                 tvMiniText.text = "${CapsuleStateBus.trackTitle} • ${CapsuleStateBus.trackArtist}"
                 tvMiniRight.text = ""
                 showEq = true
-                // İlerleme alttaki ince çubukta gösterilir
             }
             hasTimer -> {
+                hideLottieIcon()
                 imgMiniIcon.setImageResource(R.drawable.ic_vec_timer)
                 tvMiniText.text = "Sayaç"
                 tvMiniRight.text = formatTimer(CapsuleStateBus.timerEndAt - now)
             }
             else -> {
-                imgMiniIcon.setImageResource(if (lastLoggedCharging) R.drawable.ic_vec_charge else R.drawable.ic_vec_battery)
+                if (lastLoggedCharging) {
+                    showLottieIcon(R.raw.lottie_charging, loop = true)
+                } else {
+                    hideLottieIcon()
+                    imgMiniIcon.setImageResource(R.drawable.ic_vec_battery)
+                }
                 tvMiniText.text = if (lastLoggedCharging) "Şarj Oluyor" else "Pulse"
                 tvMiniRight.text = "%${lastLoggedLevel.coerceAtLeast(0)}"
             }
         }
 
-        layoutMiniEq.visibility = if (showEq && currentMode == CapsuleMode.MINI) View.VISIBLE else View.GONE
-        if (showEq && !eqRunning) {
-            eqRunning = true
-            mainHandler.post(eqRunnable)
+        val useLottieEq = showEq && currentMode == CapsuleMode.MINI && !CapsulePrefs.isEcoMode(this) && CapsulePrefs.getEqStyle(this) != 2
+        if (useLottieEq) {
+            layoutMiniEq.visibility = View.GONE
+            lottieMiniEq.visibility = View.VISIBLE
+            try {
+                if (CapsuleStateBus.isPlaying) {
+                    if (!lottieMiniEq.isAnimating) lottieMiniEq.playAnimation()
+                } else {
+                    if (lottieMiniEq.isAnimating) lottieMiniEq.pauseAnimation()
+                }
+            } catch (_: Exception) {}
+        } else {
+            try { if (lottieMiniEq.isAnimating) lottieMiniEq.pauseAnimation() } catch (_: Exception) {}
+            lottieMiniEq.visibility = View.GONE
+            layoutMiniEq.visibility = if (showEq && currentMode == CapsuleMode.MINI) View.VISIBLE else View.GONE
+            if (showEq && currentMode == CapsuleMode.MINI && !eqRunning) {
+                eqRunning = true
+                mainHandler.post(eqRunnable)
+            }
         }
 
         val textScale = CapsulePrefs.getCapTextScale(this) / 100f
@@ -1254,7 +1384,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     imgExpArt.setImageResource(R.drawable.ic_vec_charge)
                 }
                 else -> {
-                    tvExpTitle.text = "Pulse v4 Hazır"
+                    tvExpTitle.text = "Pulse v4.3 Hazır"
                     tvExpSubtitle.text = "Medya veya bildirim bekleniyor"
                     imgExpArt.setImageResource(R.drawable.ic_vec_capsule)
                 }
@@ -1445,7 +1575,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vec_capsule)
-            .setContentTitle("Pulse v4 Aktif")
+            .setContentTitle("Pulse v4.3 Aktif")
             .setContentText("Akıllı Ada & Çift Cihaz Köprüsü")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -1462,6 +1592,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         LocalLanSync.stopServer()
         CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(this)
         CapsuleStateBus.removeListener(stateListener)
+        if (::lottieMiniIcon.isInitialized) try { lottieMiniIcon.cancelAnimation() } catch (_: Exception) {}
+        if (::lottieMiniEq.isInitialized) try { lottieMiniEq.cancelAnimation() } catch (_: Exception) {}
         if (::quickTools.isInitialized) quickTools.unregister()
         try { (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this) } catch (_: Exception) {}
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}

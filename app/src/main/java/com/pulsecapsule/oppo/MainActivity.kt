@@ -362,42 +362,93 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (idx == 1) refreshDevicesDashboard()
     }
 
-    private fun themeAccentColor(): Int = when (CapsulePrefs.getThemeId(this)) {
-        1 -> Color.parseColor("#E2C275")
-        2 -> Color.parseColor("#F8FAFC")
-        else -> Color.parseColor("#60A5FA")
-    }
+    private fun themeAccentColor(): Int = ThemeRegistry.getInAppTheme(this, CapsulePrefs.getThemeId(this)).accentColor
 
     private fun applyInAppTheme() {
         val root = findViewById<View>(R.id.rootMainBg)
         val header = findViewById<View>(R.id.topHeaderBar)
-        val (bgHex, barHex, cardHex, strokeHex, accentHex) = when (CapsulePrefs.getThemeId(this)) {
-            1 -> listOf("#121316", "#191B20", "#20232B", "#303440", "#E2C275")
-            2 -> listOf("#000000", "#08090C", "#0F1117", "#1F242D", "#F8FAFC")
-            else -> listOf("#0B0D11", "#12151C", "#171B24", "#242A36", "#60A5FA")
-        }
-        val barCol = Color.parseColor(barHex)
-        val cardCol = Color.parseColor(cardHex)
-        val strokeCol = Color.parseColor(strokeHex)
-        val accentCol = Color.parseColor(accentHex)
+        val spec = ThemeRegistry.getInAppTheme(this, CapsulePrefs.getThemeId(this))
+        val menuMode = CapsulePrefs.getMenuLayoutMode(this)
+        val density = resources.displayMetrics.density
 
-        root.setBackgroundColor(Color.parseColor(bgHex))
-        header.setBackgroundColor(barCol)
-        findViewById<View?>(R.id.bottomNavBar)?.setBackgroundColor(barCol)
-        findViewById<TextView?>(R.id.tvBatteryHeroPct)?.setTextColor(accentCol)
-        tintCardsRecursive(root, cardCol, strokeCol)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = spec.isLight
+            isAppearanceLightNavigationBars = spec.isLight
+        }
+
+        root.setBackgroundColor(spec.bgColor)
+        header.setBackgroundColor(spec.barColor)
+        findViewById<TextView?>(R.id.tvBatteryHeroPct)?.setTextColor(spec.accentColor)
+
+        tintCardsRecursive(root, spec, menuMode, density)
+        applyMenuLayoutMode(menuMode, spec, density)
+
         listOf(navBattery, navDevices, navSensors, navSettings).forEachIndexed { i, b ->
-            b.setTextColor(if (i == activeTabIndex) accentCol else Color.parseColor("#94A3B8"))
+            b.setTextColor(if (i == activeTabIndex) spec.accentColor else spec.textSecondary)
         }
     }
 
-    private fun tintCardsRecursive(v: View, cardCol: Int, strokeCol: Int) {
+    private fun applyMenuLayoutMode(menuMode: Int, spec: InAppThemeSpec, density: Float) {
+        findViewById<View?>(R.id.bottomNavBar)?.let { navBar ->
+            val lp = navBar.layoutParams as? ViewGroup.MarginLayoutParams
+            if (menuMode == 3) {
+                val pillBg = android.graphics.drawable.GradientDrawable().apply {
+                    val alphaBar = Color.argb(232, Color.red(spec.barColor), Color.green(spec.barColor), Color.blue(spec.barColor))
+                    setColor(alphaBar)
+                    cornerRadius = 28f * density
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), spec.strokeColor)
+                }
+                navBar.background = pillBg
+                lp?.setMargins((14 * density).toInt(), 0, (14 * density).toInt(), (10 * density).toInt())
+            } else {
+                navBar.setBackgroundColor(spec.barColor)
+                lp?.setMargins(0, 0, 0, 0)
+            }
+            if (lp != null) navBar.layoutParams = lp
+        }
+
+        val hideAdvanced = (menuMode == 4)
+        findViewById<View?>(R.id.batteryChartView)?.visibility =
+            if (hideAdvanced) View.GONE else View.VISIBLE
+        findViewById<View?>(R.id.rvBatteryRows)?.visibility =
+            if (hideAdvanced) View.GONE else View.VISIBLE
+    }
+
+    private fun tintCardsRecursive(v: View, spec: InAppThemeSpec, menuMode: Int, density: Float) {
         if (v is com.google.android.material.card.MaterialCardView) {
-            v.setCardBackgroundColor(cardCol)
-            v.strokeColor = strokeCol
+            v.setCardBackgroundColor(spec.cardColor)
+            v.strokeColor = spec.strokeColor
+            v.radius = when (menuMode) {
+                1 -> 22f * density
+                2 -> 12f * density
+                else -> 16f * density
+            }
+            val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null && v.id != R.id.topHeaderBar) {
+                val mb = when (menuMode) {
+                    1 -> (10 * density).toInt()
+                    2 -> (7 * density).toInt()
+                    else -> (12 * density).toInt()
+                }
+                if (lp.bottomMargin > 0) {
+                    lp.bottomMargin = mb
+                    v.layoutParams = lp
+                }
+            }
+        } else if (v is SwitchMaterial) {
+            v.setTextColor(spec.textPrimary)
+        } else if (v is TextView && v !is Button) {
+            val id = v.id
+            if (id != R.id.tvHealthBadge && id != R.id.tvBatteryHeroPct) {
+                val cur = v.currentTextColor
+                val isNeutral = (cur == 0xFFF8FAFC.toInt() || cur == 0xFFE2E8F0.toInt() || cur == 0xFF0F172A.toInt() || cur == 0xFFFFFFFF.toInt())
+                val isSub = (cur == 0xFF94A3B8.toInt() || cur == 0xFFCBD5E1.toInt() || cur == 0xFF475569.toInt() || cur == 0xFF64748B.toInt())
+                if (isNeutral) v.setTextColor(spec.textPrimary)
+                else if (isSub) v.setTextColor(spec.textSecondary)
+            }
         }
         if (v is ViewGroup) {
-            for (i in 0 until v.childCount) tintCardsRecursive(v.getChildAt(i), cardCol, strokeCol)
+            for (i in 0 until v.childCount) tintCardsRecursive(v.getChildAt(i), spec, menuMode, density)
         }
     }
 
@@ -844,12 +895,64 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         wireSwitch(R.id.swBootAuto, { CapsulePrefs.isBootAutoStart(this) }, { CapsulePrefs.setBootAutoStart(this, it) })
 
         // Tema / EQ / Boşta döngü butonları
-        val btnTheme = findViewById<Button>(R.id.btnThemeCycle)
-        btnTheme.setOnClickListener {
-            val next = (CapsulePrefs.getThemeId(this) + 1) % 3
-            CapsulePrefs.setThemeId(this, next)
-            applyInAppTheme()
-            refreshSettingsWidgets()
+        findViewById<Button>(R.id.btnThemeCycle).setOnClickListener {
+            val items = ThemeRegistry.getInAppThemes(this)
+            val labels = items.map { it.name }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Uygulama Renk Teması (9 Seçenek)")
+                .setSingleChoiceItems(labels, CapsulePrefs.getThemeId(this)) { d, which ->
+                    CapsulePrefs.setThemeId(this, which)
+                    applyInAppTheme()
+                    refreshSettingsWidgets()
+                    d.dismiss()
+                }
+                .setNegativeButton("Kapat", null)
+                .show()
+        }
+
+        findViewById<Button>(R.id.btnMenuLayoutMode).setOnClickListener {
+            val items = ThemeRegistry.menuLayouts
+            val labels = items.map { "${it.name} — ${it.subtitle}" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Menü Görünüm & Dizayn Modu (5 Seçenek)")
+                .setSingleChoiceItems(labels, CapsulePrefs.getMenuLayoutMode(this)) { d, which ->
+                    CapsulePrefs.setMenuLayoutMode(this, which)
+                    applyInAppTheme()
+                    refreshSettingsWidgets()
+                    d.dismiss()
+                }
+                .setNegativeButton("Kapat", null)
+                .show()
+        }
+
+        findViewById<Button>(R.id.btnMiniIslandTheme).setOnClickListener {
+            val items = ThemeRegistry.islandThemes
+            val labels = items.map { "[${it.category}] ${it.name}" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Mini Dinamik Ada Teması (14 Seçenek)")
+                .setSingleChoiceItems(labels, CapsulePrefs.getMiniIslandTheme(this)) { d, which ->
+                    CapsulePrefs.setMiniIslandTheme(this, which)
+                    CapsuleStateBus.notifyStateChanged(triggerReveal = true)
+                    refreshSettingsWidgets()
+                    d.dismiss()
+                }
+                .setNegativeButton("Kapat", null)
+                .show()
+        }
+
+        findViewById<Button>(R.id.btnExpIslandTheme).setOnClickListener {
+            val items = ThemeRegistry.islandThemes
+            val labels = items.map { "[${it.category}] ${it.name}" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Büyük Dinamik Ada Teması (14 Seçenek)")
+                .setSingleChoiceItems(labels, CapsulePrefs.getExpIslandTheme(this)) { d, which ->
+                    CapsulePrefs.setExpIslandTheme(this, which)
+                    CapsuleStateBus.notifyStateChanged(triggerReveal = true)
+                    refreshSettingsWidgets()
+                    d.dismiss()
+                }
+                .setNegativeButton("Kapat", null)
+                .show()
         }
         findViewById<Button>(R.id.btnEqStyleCycle).setOnClickListener {
             CapsulePrefs.setEqStyle(this, (CapsulePrefs.getEqStyle(this) + 1) % 3)
@@ -1000,8 +1103,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<SwitchMaterial>(R.id.swFocusMode).isChecked = CapsulePrefs.isFocusMode(this)
         findViewById<SwitchMaterial>(R.id.swNetSpeed).isChecked = CapsulePrefs.isNetSpeed(this)
 
-        val themes = listOf("Obsidian", "Titanyum", "AMOLED")
-        findViewById<Button>(R.id.btnThemeCycle).text = "Tema: ${themes[CapsulePrefs.getThemeId(this).coerceIn(0, 2)]}"
+        val appThemeName = ThemeRegistry.getInAppTheme(this, CapsulePrefs.getThemeId(this)).name.substringBefore(" (")
+        val layoutName = ThemeRegistry.getMenuLayout(CapsulePrefs.getMenuLayoutMode(this)).name.substringBefore(" (")
+        val miniName = ThemeRegistry.getIslandTheme(CapsulePrefs.getMiniIslandTheme(this)).name.substringBefore(" (")
+        val expName = ThemeRegistry.getIslandTheme(CapsulePrefs.getExpIslandTheme(this)).name.substringBefore(" (")
+        findViewById<Button>(R.id.btnThemeCycle).text = "Menü Teması:\n$appThemeName"
+        findViewById<Button>(R.id.btnMenuLayoutMode).text = "Menü Dizaynı:\n$layoutName"
+        findViewById<Button>(R.id.btnMiniIslandTheme).text = "Mini Ada:\n$miniName"
+        findViewById<Button>(R.id.btnExpIslandTheme).text = "Büyük Ada:\n$expName"
 
         val eqs = listOf("Çubuk", "Nabız", "Nokta")
         findViewById<Button>(R.id.btnEqStyleCycle).text = "Çubuk: ${eqs[CapsulePrefs.getEqStyle(this).coerceIn(0, 2)]}"
@@ -1172,7 +1281,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 CapsuleStateBus.notifyChanged(true)
             },
             "6/7 İndirme + Ağ Hızı Kapsülü" to {
-                CapsuleStateBus.downloadTitle = "Pulse_v4.0.apk"
+                CapsuleStateBus.downloadTitle = "Pulse_v4.3.apk"
                 CapsuleStateBus.downloadProgress = 74
                 CapsuleStateBus.downloadExpiresAt = System.currentTimeMillis() + 3200L
                 CapsuleStateBus.notifyChanged(true)

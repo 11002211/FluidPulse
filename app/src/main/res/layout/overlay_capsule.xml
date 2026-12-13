@@ -89,6 +89,15 @@
                         android:scaleType="centerCrop"
                         android:src="@drawable/ic_vec_play"
                         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.PulseCapsule.MiniArt" />
+
+                    <com.airbnb.lottie.LottieAnimationView
+                        android:id="@+id/lottieMiniIcon"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:layout_gravity="center"
+                        android:visibility="gone"
+                        app:lottie_autoPlay="false"
+                        app:lottie_loop="true" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -125,6 +134,16 @@
                         android:textSize="10.5sp"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <com.airbnb.lottie.LottieAnimationView
+                    android:id="@+id/lottieMiniEq"
+                    android:layout_width="22dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="6dp"
+                    android:visibility="gone"
+                    app:lottie_autoPlay="false"
+                    app:lottie_loop="true"
+                    app:lottie_rawRes="@raw/lottie_equalizer" />
 
                 <LinearLayout
                     android:id="@+id/layoutMiniEq"
