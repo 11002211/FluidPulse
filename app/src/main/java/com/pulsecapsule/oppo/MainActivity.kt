@@ -70,6 +70,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var tvHealthBadge: TextView
 
     private var activeTabIndex = 0
+    private var initFailed = false
     private var showSessionsMode = false
     private var permWizardStep = -1
 
@@ -125,24 +126,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 showFirstLaunchProfileWizard()
             }
         } catch (t: Throwable) {
+            initFailed = true
             val trace = android.util.Log.getStackTraceString(t)
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(Color.parseColor("#0E1116"))
+                setPadding(32, 48, 32, 32)
+            }
+            val btn = Button(this).apply {
+                text = "Açılış Hatasını Kopyala"
+                setOnClickListener {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("PulseInitCrash", trace))
+                    Toast.makeText(this@MainActivity, "Kopyalandı!", Toast.LENGTH_SHORT).show()
+                }
+            }
             val tv = TextView(this).apply {
                 text = "Açılış Hatası:\n$trace"
                 setTextColor(Color.parseColor("#EF4444"))
                 textSize = 11f
-                setPadding(32, 48, 32, 32)
                 setTextIsSelectable(true)
             }
-            val sv = android.widget.ScrollView(this).apply {
-                setBackgroundColor(Color.parseColor("#0E1116"))
-                addView(tv)
-            }
-            setContentView(sv)
+            val sv = android.widget.ScrollView(this).apply { addView(tv) }
+            box.addView(btn)
+            box.addView(sv)
+            setContentView(box)
         }
     }
 
     override fun onResume() {
         super.onResume()
+        if (initFailed) return
         refreshHealthBadge()
         syncServiceSwitchState()
         refreshBatteryDashboard()
@@ -153,6 +167,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        if (initFailed) return
         stopSensors()
     }
 
