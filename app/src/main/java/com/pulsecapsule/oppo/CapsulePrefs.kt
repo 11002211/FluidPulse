@@ -122,6 +122,12 @@ object CapsulePrefs {
     fun setGlassStyle(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_GLASS_STYLE, v).apply()
 
     fun isLiquidGlass(ctx: Context) = safeBool(ctx, KEY_LIQUID_GLASS, true)
+
+    fun isEcoMode(ctx: Context): Boolean {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm?.isPowerSaveMode == true) return true
+        return !isLiquidGlass(ctx) && !isExperimentalAnim(ctx) && getGlowLevel(ctx) == 0
+    }
     fun setLiquidGlass(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LIQUID_GLASS, v).apply()
 
     fun isExperimentalAnim(ctx: Context): Boolean {

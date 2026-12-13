@@ -932,7 +932,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .setTitle("Mini Dinamik Ada Teması (14 Seçenek)")
                 .setSingleChoiceItems(labels, CapsulePrefs.getMiniIslandTheme(this)) { d, which ->
                     CapsulePrefs.setMiniIslandTheme(this, which)
-                    CapsuleStateBus.notifyStateChanged(triggerReveal = true)
+                    CapsuleStateBus.notifyChanged(triggerReveal = true)
                     refreshSettingsWidgets()
                     d.dismiss()
                 }
@@ -947,7 +947,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .setTitle("Büyük Dinamik Ada Teması (14 Seçenek)")
                 .setSingleChoiceItems(labels, CapsulePrefs.getExpIslandTheme(this)) { d, which ->
                     CapsulePrefs.setExpIslandTheme(this, which)
-                    CapsuleStateBus.notifyStateChanged(triggerReveal = true)
+                    CapsuleStateBus.notifyChanged(triggerReveal = true)
                     refreshSettingsWidgets()
                     d.dismiss()
                 }
