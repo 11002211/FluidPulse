@@ -27,6 +27,9 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 object LocalLanSync {
     private const val UDP_PORT = 45055
@@ -71,7 +74,11 @@ object LocalLanSync {
                     sock.receive(pkt)
                     if (!CapsulePrefs.isLanSyncEnabled(appCtx)) continue
                     val msg = String(pkt.data, 0, pkt.length, Charsets.UTF_8).trim()
-                    if (msg == DISCOVER_REQ) {
+                    if (msg.startsWith(DISCOVER_REQ)) {
+                        val senderUuid = msg.substringAfter("|", "")
+                        if (senderUuid.isNotEmpty() && senderUuid != myUuid) {
+                            pkt.address.hostAddress?.let { lastPeerIp = it }
+                        }
                         val reply = JSONObject().apply {
                             put("uuid", myUuid)
                             put("name", deviceDisplayName())
@@ -96,6 +103,9 @@ object LocalLanSync {
                         try { client.close() } catch (_: Exception) {}
                         continue
                     }
+                    client.inetAddress?.hostAddress?.let { ip ->
+                        if (ip != "127.0.0.1") lastPeerIp = ip
+                    }
                     Thread({
                         handleIncomingClient(appCtx, db, client)
                     }, "PulseTcpClientHandler").apply { isDaemon = true; start() }
@@ -112,6 +122,13 @@ object LocalLanSync {
             val headerLine = dis.readUTF()
             val req = JSONObject(headerLine)
             when (req.optString("cmd", "SNAPSHOT")) {
+                "WHOAMI" -> {
+                    dos.writeUTF(JSONObject().apply {
+                        put("uuid", CapsulePrefs.getDeviceUuid(ctx))
+                        put("name", deviceDisplayName())
+                    }.toString())
+                    dos.flush()
+                }
                 "SNAPSHOT" -> {
                     dos.writeUTF(buildSnapshotJson(db))
                     dos.flush()
@@ -244,10 +261,12 @@ object LocalLanSync {
         }.toString()
     }
 
+    @Suppress("DEPRECATION")
     private fun computeSubnetBroadcast(ctx: Context): InetAddress? {
         return try {
             val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val dhcp = wm.dhcpInfo ?: return null
+            if (dhcp.ipAddress == 0) return null
             val bcast = (dhcp.ipAddress and dhcp.netmask) or dhcp.netmask.inv()
             val quads = ByteArray(4)
             for (k in 0..3) quads[k] = ((bcast shr (k * 8)) and 0xFF).toByte()
@@ -257,40 +276,120 @@ object LocalLanSync {
         }
     }
 
-    fun findPeer(ctx: Context): Pair<String, String>? {
-        val myUuid = CapsulePrefs.getDeviceUuid(ctx)
-        var sock: DatagramSocket? = null
+    private fun probeTcpPeer(ip: String, myUuid: String, timeoutMs: Int = 240): Pair<String, String>? {
+        var tcp: Socket? = null
         return try {
-            sock = DatagramSocket()
-            sock.broadcast = true
-            sock.soTimeout = 1800
-            val reqBytes = DISCOVER_REQ.toByteArray(Charsets.UTF_8)
-            sock.send(DatagramPacket(reqBytes, reqBytes.size, InetAddress.getByName("255.255.255.255"), UDP_PORT))
-            computeSubnetBroadcast(ctx)?.let { sub ->
-                sock.send(DatagramPacket(reqBytes, reqBytes.size, sub, UDP_PORT))
-            }
-
-            val buf = ByteArray(1024)
-            val deadline = System.currentTimeMillis() + 1800L
-            while (System.currentTimeMillis() < deadline) {
-                val pkt = DatagramPacket(buf, buf.size)
-                sock.receive(pkt)
-                val json = JSONObject(String(pkt.data, 0, pkt.length, Charsets.UTF_8))
-                val peerUuid = json.optString("uuid", "")
-                val foundName = json.optString("name", "Uzak Cihaz")
-                if (peerUuid != myUuid) {
-                    val ip = pkt.address.hostAddress ?: continue
-                    lastPeerIp = ip
-                    lastPeerName = foundName
-                    return Pair(ip, foundName)
-                }
-            }
-            null
+            tcp = Socket()
+            tcp.connect(InetSocketAddress(ip, TCP_PORT), timeoutMs)
+            tcp.soTimeout = 1000
+            val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
+            val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
+            dos.writeUTF(JSONObject().put("cmd", "WHOAMI").toString())
+            dos.flush()
+            val json = JSONObject(dis.readUTF())
+            val peerUuid = json.optString("uuid", "")
+            val foundName = json.optString("name", "Uzak Cihaz")
+            if (peerUuid.isNotEmpty() && peerUuid != myUuid) Pair(ip, foundName) else null
         } catch (_: Exception) {
             null
         } finally {
+            try { tcp?.close() } catch (_: Exception) {}
+        }
+    }
+
+    fun findPeer(ctx: Context): Pair<String, String>? {
+        val myUuid = CapsulePrefs.getDeviceUuid(ctx)
+
+        // 1. Manuel sabitlenmiş IP varsa doğrudan dene
+        val manualIp = CapsulePrefs.getManualPeerIp(ctx)
+        if (manualIp.isNotEmpty()) {
+            probeTcpPeer(manualIp, myUuid, 800)?.let {
+                lastPeerIp = it.first
+                lastPeerName = it.second
+                return it
+            }
+        }
+
+        // 2. Son bilinen IP hala erişilebilir mi kontrol et
+        lastPeerIp?.let { cached ->
+            probeTcpPeer(cached, myUuid, 450)?.let {
+                lastPeerName = it.second
+                return it
+            }
+        }
+
+        // 3. Çoklu UDP Broadcast (Router + Subnet + Android Hotspot alt ağları)
+        var sock: DatagramSocket? = null
+        try {
+            sock = DatagramSocket()
+            sock.broadcast = true
+            sock.soTimeout = 450
+            val reqBytes = "$DISCOVER_REQ|$myUuid".toByteArray(Charsets.UTF_8)
+            val targets = mutableListOf(
+                InetAddress.getByName("255.255.255.255"),
+                InetAddress.getByName("192.168.43.255"),
+                InetAddress.getByName("192.168.49.255")
+            )
+            computeSubnetBroadcast(ctx)?.let { targets.add(it) }
+            val localIp = SafeSystemBridge.getLocalIpv4()
+            if (localIp.count { it == '.' } == 3) {
+                val prefix = localIp.substringBeforeLast(".")
+                targets.add(InetAddress.getByName("$prefix.255"))
+            }
+
+            val buf = ByteArray(1024)
+            for (attempt in 0..2) {
+                for (t in targets.distinct()) {
+                    try { sock.send(DatagramPacket(reqBytes, reqBytes.size, t, UDP_PORT)) } catch (_: Exception) {}
+                }
+                val deadline = System.currentTimeMillis() + 450L
+                while (System.currentTimeMillis() < deadline) {
+                    try {
+                        val pkt = DatagramPacket(buf, buf.size)
+                        sock.receive(pkt)
+                        val json = JSONObject(String(pkt.data, 0, pkt.length, Charsets.UTF_8))
+                        val peerUuid = json.optString("uuid", "")
+                        val foundName = json.optString("name", "Uzak Cihaz")
+                        if (peerUuid != myUuid) {
+                            val ip = pkt.address.hostAddress ?: continue
+                            lastPeerIp = ip
+                            lastPeerName = foundName
+                            return Pair(ip, foundName)
+                        }
+                    } catch (_: Exception) { break }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
             try { sock?.close() } catch (_: Exception) {}
         }
+
+        // 4. Router UDP'yi engelliyorsa paralel /24 TCP port taraması (24 iş parçacığı)
+        val myIp = SafeSystemBridge.getLocalIpv4()
+        if (myIp.count { it == '.' } == 3) {
+            val prefix = myIp.substringBeforeLast(".")
+            val found = AtomicReference<Pair<String, String>?>(null)
+            val pool = Executors.newFixedThreadPool(24)
+            for (host in 1..254) {
+                val ip = "$prefix.$host"
+                if (ip == myIp) continue
+                pool.execute {
+                    if (found.get() != null) return@execute
+                    probeTcpPeer(ip, myUuid, 220)?.let { res ->
+                        found.compareAndSet(null, res)
+                    }
+                }
+            }
+            pool.shutdown()
+            try { pool.awaitTermination(2500L, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
+            pool.shutdownNow()
+            found.get()?.let {
+                lastPeerIp = it.first
+                lastPeerName = it.second
+                return it
+            }
+        }
+        return null
     }
 
     fun discoverAndSync(ctx: Context, db: BatteryLogDb, onDone: (Boolean, String) -> Unit) {
@@ -298,7 +397,7 @@ object LocalLanSync {
             try {
                 val peer = findPeer(ctx)
                 if (peer == null) {
-                    onDone(false, "Aynı Wi-Fi'da başka PulseCapsule cihazı bulunamadı.")
+                    onDone(false, "Aynı Wi-Fi/Hotspot'ta cihaz bulunamadı. Diğer cihazda PulseCapsule servisinin açık olduğundan emin olun veya IP'sini girin.")
                     return@Thread
                 }
                 val (peerIp, peerName) = peer
@@ -328,7 +427,7 @@ object LocalLanSync {
                     evList.add(BatteryEventRow(o.optLong("ts", 0L), o.optInt("lvl", 0), o.optBoolean("chg", false), o.optInt("tmp", 0), o.optInt("v", 0), o.optInt("ma", 0)))
                 }
                 db.saveRemoteSnapshot(summary, evList)
-                onDone(true, "✅ ${summary.deviceName} eşitlendi (${evList.size} kayıt).")
+                onDone(true, "${summary.deviceName} ($peerIp) eşitlendi • ${evList.size} kayıt")
             } catch (e: Exception) {
                 onDone(false, "Eşitleme hatası: ${e.message ?: "Bilinmiyor"}")
             }

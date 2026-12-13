@@ -39,7 +39,7 @@ class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
         holder.tvTime.text = item.colTime
         holder.tvStatus.text = item.colStatus
         holder.tvStatus.setBackgroundResource(if (item.isPositive) R.drawable.bg_badge_charge else R.drawable.bg_badge_discharge)
-        holder.tvStatus.setTextColor(if (item.isPositive) 0xFF22C55E.toInt() else 0xFFE2E8F0.toInt())
+        holder.tvStatus.setTextColor(if (item.isPositive) 0xFF528C6F.toInt() else 0xFFE2E8F0.toInt())
         holder.tvLevel.text = item.colLevel
         holder.tvTemp.text = item.colTemp
         holder.tvPower.text = item.colPower

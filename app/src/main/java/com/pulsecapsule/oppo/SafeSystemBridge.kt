@@ -7,7 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.content.Intent
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.hardware.display.DisplayManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -79,6 +82,7 @@ object SafeSystemBridge {
     }
 
     fun dispatchMediaAction(ctx: Context, keyCode: Int) {
+        var handled = false
         try {
             CapsuleNotificationListener.refreshNow(ctx)
             val ctrl = CapsuleStateBus.activeController
@@ -87,20 +91,28 @@ object SafeSystemBridge {
                 when (keyCode) {
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         if (CapsuleStateBus.isPlaying) tc.pause() else tc.play()
+                        handled = true
                     }
-                    KeyEvent.KEYCODE_MEDIA_NEXT -> tc.skipToNext()
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> tc.skipToPrevious()
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> { tc.skipToNext(); handled = true }
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { tc.skipToPrevious(); handled = true }
+                }
+                if (!handled) {
+                    val now = SystemClock.uptimeMillis()
+                    ctrl.dispatchMediaButtonEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                    ctrl.dispatchMediaButtonEvent(KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0))
+                    handled = true
                 }
             }
         } catch (_: Exception) {}
 
-        // HarmonyOS ve bazı ROM'lar arka plan MediaController komutunu yok saydığı için donanım tuşu yedeği
-        try {
-            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val now = SystemClock.uptimeMillis()
-            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-            am.dispatchMediaKeyEvent(KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0))
-        } catch (_: Exception) {}
+        if (!handled) {
+            try {
+                val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val now = SystemClock.uptimeMillis()
+                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                am.dispatchMediaKeyEvent(KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0))
+            } catch (_: Exception) {}
+        }
     }
 
     fun currentAudioOutputLabel(ctx: Context): String {
@@ -175,10 +187,33 @@ object SafeSystemBridge {
         }
     }
 
+    fun themeAccentColor(ctx: Context): Int {
+        return when (CapsulePrefs.getThemeId(ctx)) {
+            1 -> 0xFFA8B3C2.toInt() // Grafit Titanyum
+            2 -> 0xFFD4DCE6.toInt() // Saf AMOLED
+            else -> 0xFF7B9BC4.toInt() // Obsidian Slate
+        }
+    }
+
+    fun openMediaOutputSwitcher(ctx: Context) {
+        val candidates = listOf(
+            Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").putExtra("package_name", ctx.packageName),
+            Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        )
+        for (i in candidates) {
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(i)
+                return
+            } catch (_: Exception) {}
+        }
+    }
+
     fun applyLiquidGlassWindowBlur(wm: WindowManager, root: View, params: WindowManager.LayoutParams, enabled: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                params.blurBehindRadius = if (enabled) 28 else 0
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+                params.blurBehindRadius = if (enabled) 14 else 0
                 if (enabled) {
                     params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                 } else {
@@ -189,6 +224,14 @@ object SafeSystemBridge {
         }
     }
 
+    private fun blendColor(base: Int, tint: Int, ratio: Float): Int {
+        val inv = 1f - ratio
+        val r = (Color.red(base) * inv + Color.red(tint) * ratio).toInt().coerceIn(0, 255)
+        val g = (Color.green(base) * inv + Color.green(tint) * ratio).toInt().coerceIn(0, 255)
+        val b = (Color.blue(base) * inv + Color.blue(tint) * ratio).toInt().coerceIn(0, 255)
+        return Color.argb(Color.alpha(base), r, g, b)
+    }
+
     fun buildCapsuleBackground(
         ctx: Context,
         colors: IntArray,
@@ -196,20 +239,79 @@ object SafeSystemBridge {
         borderWidthPx: Int,
         isLiquid: Boolean,
         opacityPct: Int,
-        nightAmoled: Boolean
-    ): GradientDrawable {
-        val alphaBase = when {
-            nightAmoled -> 248
-            isLiquid -> ((opacityPct * 215) / 100).coerceIn(115, 225)
-            else -> ((opacityPct * 245) / 100).coerceIn(170, 248)
+        nightAmoled: Boolean,
+        ambientTintColor: Int = 0
+    ): Drawable {
+        val themeId = CapsulePrefs.getThemeId(ctx)
+        val alphaTop = when {
+            nightAmoled || themeId == 2 -> 244
+            isLiquid -> ((opacityPct * 165) / 100).coerceIn(26, 195)
+            else -> ((opacityPct * 238) / 100).coerceIn(50, 246)
         }
-        val bgCol = if (nightAmoled) Color.argb(alphaBase, 5, 7, 10)
-        else if (isLiquid) Color.argb(alphaBase, 16, 22, 32)
-        else Color.argb(alphaBase, 11, 14, 19)
+        val alphaBot = (alphaTop * 0.78f).toInt().coerceIn(18, 246)
 
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bgCol, bgCol)).apply {
+        val (baseTopRgb, baseBotRgb) = when {
+            nightAmoled || themeId == 2 -> Triple(4, 5, 8) to Triple(2, 3, 5)
+            themeId == 1 -> if (isLiquid) Triple(34, 38, 46) to Triple(18, 20, 26) else Triple(22, 24, 29) to Triple(13, 15, 18)
+            else -> if (isLiquid) Triple(26, 36, 54) to Triple(14, 20, 32) else Triple(13, 18, 26) to Triple(9, 12, 18)
+        }
+
+        var colTop = Color.argb(alphaTop, baseTopRgb.first, baseTopRgb.second, baseTopRgb.third)
+        var colBot = Color.argb(alphaBot, baseBotRgb.first, baseBotRgb.second, baseBotRgb.third)
+
+        if (ambientTintColor != 0 && !nightAmoled && themeId != 2) {
+            colTop = blendColor(colTop, ambientTintColor, 0.16f)
+            colBot = blendColor(colBot, ambientTintColor, 0.08f)
+        }
+
+        val rawStroke = colors.firstOrNull() ?: 0xFF64748B.toInt()
+        val strokeAlpha = if (nightAmoled || themeId == 2) 95 else if (isLiquid) 105 else 130
+        val strokeCol = Color.argb(strokeAlpha, Color.red(rawStroke), Color.green(rawStroke), Color.blue(rawStroke))
+
+        val body = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(colTop, colBot)).apply {
             cornerRadius = cornerPx
-            setStroke(borderWidthPx, colors.firstOrNull() ?: 0xFF334155.toInt())
+            setStroke(borderWidthPx, strokeCol)
+        }
+
+        val rimAlphaTop = if (nightAmoled) 0x14 else if (isLiquid) 0x38 else 0x22
+        val specularRim = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(rimAlphaTop, 255, 255, 255),
+                Color.argb(0x08, 255, 255, 255),
+                Color.TRANSPARENT
+            )
+        ).apply {
+            cornerRadius = (cornerPx - 1f).coerceAtLeast(4f)
+        }
+
+        val layer = LayerDrawable(arrayOf<Drawable>(body, specularRim))
+        val insetPx = (ctx.resources.displayMetrics.density * 1f).toInt().coerceAtLeast(1)
+        layer.setLayerInset(1, insetPx, insetPx, insetPx, insetPx)
+        return layer
+    }
+
+
+    fun getLocalIpv4(): String {
+        try {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces() ?: return ""
+            var fallback = ""
+            while (ifaces.hasMoreElements()) {
+                val iface = ifaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                val addrs = iface.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                        val host = addr.hostAddress ?: continue
+                        if (iface.name.startsWith("wlan") || iface.name.startsWith("ap")) return host
+                        if (fallback.isEmpty()) fallback = host
+                    }
+                }
+            }
+            return fallback
+        } catch (_: Exception) {
+            return ""
         }
     }
 
@@ -238,7 +340,8 @@ object SafeSystemBridge {
 
         var speed = 0
         var rssi = -127
-        var ipStr = "Bağlı değil"
+        val nifIp = getLocalIpv4()
+        var ipStr = if (nifIp.isNotEmpty()) nifIp else "Bağlı değil"
         try {
             val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val info = wm.connectionInfo

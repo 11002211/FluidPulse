@@ -184,6 +184,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         switchMainService = findViewById(R.id.switchMainService)
         tvHealthBadge = findViewById(R.id.tvHealthBadge)
+        findViewById<Button>(R.id.btnOpenGuide).setOnClickListener { showUserGuideDialog() }
 
         tvHealthBadge.setOnClickListener {
             permWizardStep = 0
@@ -252,29 +253,49 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         navs.forEachIndexed { i, b ->
-            b.setTextColor(if (i == idx) Color.parseColor("#22C55E") else Color.parseColor("#94A3B8"))
+            b.setTextColor(if (i == idx) themeAccentColor() else Color.parseColor("#94A3B8"))
         }
         if (idx == 2) startSensors() else stopSensors()
         if (idx == 0) refreshBatteryDashboard()
         if (idx == 1) refreshDevicesDashboard()
     }
 
+    private fun themeAccentColor(): Int = when (CapsulePrefs.getThemeId(this)) {
+        1 -> Color.parseColor("#E2C275")
+        2 -> Color.parseColor("#F8FAFC")
+        else -> Color.parseColor("#60A5FA")
+    }
+
     private fun applyInAppTheme() {
         val root = findViewById<View>(R.id.rootMainBg)
         val header = findViewById<View>(R.id.topHeaderBar)
-        when (CapsulePrefs.getThemeId(this)) {
-            1 -> { // Okyanus Camı
-                root.setBackgroundColor(Color.parseColor("#0B1320"))
-                header.setBackgroundColor(Color.parseColor("#111C2E"))
-            }
-            2 -> { // Saf AMOLED
-                root.setBackgroundColor(Color.parseColor("#000000"))
-                header.setBackgroundColor(Color.parseColor("#080A0E"))
-            }
-            else -> { // Klasik Zümrüt
-                root.setBackgroundColor(Color.parseColor("#0E1116"))
-                header.setBackgroundColor(Color.parseColor("#13171E"))
-            }
+        val (bgHex, barHex, cardHex, strokeHex, accentHex) = when (CapsulePrefs.getThemeId(this)) {
+            1 -> listOf("#121316", "#191B20", "#20232B", "#303440", "#E2C275")
+            2 -> listOf("#000000", "#08090C", "#0F1117", "#1F242D", "#F8FAFC")
+            else -> listOf("#0B0D11", "#12151C", "#171B24", "#242A36", "#60A5FA")
+        }
+        val barCol = Color.parseColor(barHex)
+        val cardCol = Color.parseColor(cardHex)
+        val strokeCol = Color.parseColor(strokeHex)
+        val accentCol = Color.parseColor(accentHex)
+
+        root.setBackgroundColor(Color.parseColor(bgHex))
+        header.setBackgroundColor(barCol)
+        findViewById<View?>(R.id.bottomNavBar)?.setBackgroundColor(barCol)
+        findViewById<TextView?>(R.id.tvBatteryHeroPct)?.setTextColor(accentCol)
+        tintCardsRecursive(root, cardCol, strokeCol)
+        listOf(navBattery, navDevices, navSensors, navSettings).forEachIndexed { i, b ->
+            b.setTextColor(if (i == activeTabIndex) accentCol else Color.parseColor("#94A3B8"))
+        }
+    }
+
+    private fun tintCardsRecursive(v: View, cardCol: Int, strokeCol: Int) {
+        if (v is com.google.android.material.card.MaterialCardView) {
+            v.setCardBackgroundColor(cardCol)
+            v.strokeColor = strokeCol
+        }
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) tintCardsRecursive(v.getChildAt(i), cardCol, strokeCol)
         }
     }
 
@@ -405,13 +426,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
             }
         }
+        val etPeerIp = findViewById<EditText>(R.id.etManualPeerIp)
+        etPeerIp.setText(CapsulePrefs.getManualPeerIp(this))
+        findViewById<Button>(R.id.btnSavePeerIp).setOnClickListener {
+            val ip = etPeerIp.text.toString().trim()
+            CapsulePrefs.setManualPeerIp(this, ip)
+            LocalLanSync.lastPeerIp = ip.ifEmpty { null }
+            Toast.makeText(this, if (ip.isEmpty()) "Otomatik keşif aktif" else "Sabit IP kaydedildi: $ip", Toast.LENGTH_SHORT).show()
+        }
+
         findViewById<Button>(R.id.btnSendFileLocalSend).setOnClickListener {
             filePickerLauncher.launch("*/*")
         }
     }
 
     private fun refreshDevicesDashboard() {
-        findViewById<TextView>(R.id.tvLocalDeviceName).text = LocalLanSync.deviceDisplayName()
+        val myIp = SafeSystemBridge.getLocalIpv4().ifEmpty { "IP Yok" }
+        findViewById<TextView>(R.id.tvLocalDeviceName).text = "${LocalLanSync.deviceDisplayName()} • $myIp"
         val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val lvl = bat?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val tmp = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
@@ -565,8 +596,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         g.visibility = View.VISIBLE
                         for (i in 0 until g.childCount) {
                             val ch = g.getChildAt(i)
-                            val txt = (ch as? TextView)?.text?.toString()?.lowercase() ?: ""
-                            ch.visibility = if (txt.isEmpty() || txt.contains(q)) View.VISIBLE else View.GONE
+                            val txt = collectSearchText(ch).lowercase()
+                            ch.visibility = if (txt.contains(q)) View.VISIBLE else View.GONE
                         }
                     }
                 }
@@ -578,16 +609,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CapsulePrefs.setLiquidGlass(this, false)
             CapsulePrefs.setExperimentalAnim(this, false)
             CapsulePrefs.setFocusMode(this, true)
+            CapsulePrefs.setCapOpacity(this, 75)
             refreshSettingsWidgets()
-            Toast.makeText(this, "Minimalist profil uygulandı", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Minimal profil uygulandı", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnProfileTabletShow).setOnClickListener {
             CapsulePrefs.setLiquidGlass(this, true)
             CapsulePrefs.setExperimentalAnim(this, true)
             CapsulePrefs.setFocusMode(this, false)
             CapsulePrefs.setHapticEnabled(this, true)
+            CapsulePrefs.setCapOpacity(this, 40)
             refreshSettingsWidgets()
-            Toast.makeText(this, "Tablet Şov profili aktif!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Şeffaf Cam Şov profili aktif!", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnProfileEco).setOnClickListener {
             CapsulePrefs.setLiquidGlass(this, false)
@@ -687,7 +720,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val seekOp = findViewById<SeekBar>(R.id.seekOpacity)
         val tvOp = findViewById<TextView>(R.id.tvOpacity)
         seekOp.setOnSeekBarChangeListener(simpleSeek { p ->
-            val op = 35 + p
+            val op = 15 + p
             CapsulePrefs.setCapOpacity(this, op)
             tvOp.text = "Saydamlık: %$op"
         })
@@ -760,6 +793,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         Toast.makeText(this, "İkon değiştirildi (Ana ekran 1-2 sn içinde güncellenir)", Toast.LENGTH_LONG).show()
     }
 
+    private fun collectSearchText(v: View): String {
+        if (v is TextView) return v.text?.toString() ?: ""
+        if (v is ViewGroup) {
+            val sb = StringBuilder()
+            for (i in 0 until v.childCount) sb.append(" ").append(collectSearchText(v.getChildAt(i)))
+            return sb.toString()
+        }
+        return ""
+    }
+
     private fun wireAccordion(btnId: Int, grpId: Int, label: String) {
         val btn = findViewById<Button>(btnId)
         val grp = findViewById<View>(grpId)
@@ -792,7 +835,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<SwitchMaterial>(R.id.swFocusMode).isChecked = CapsulePrefs.isFocusMode(this)
         findViewById<SwitchMaterial>(R.id.swNetSpeed).isChecked = CapsulePrefs.isNetSpeed(this)
 
-        val themes = listOf("Zümrüt", "Okyanus", "AMOLED")
+        val themes = listOf("Obsidian", "Titanyum", "AMOLED")
         findViewById<Button>(R.id.btnThemeCycle).text = "Tema: ${themes[CapsulePrefs.getThemeId(this).coerceIn(0, 2)]}"
 
         val eqs = listOf("Çubuk", "Nabız", "Nokta")
@@ -825,7 +868,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<TextView>(R.id.tvCapW).text = "Genişlik: $w dp"
 
         val op = CapsulePrefs.getCapOpacity(this)
-        findViewById<SeekBar>(R.id.seekOpacity).progress = (op - 35).coerceIn(0, 65)
+        findViewById<SeekBar>(R.id.seekOpacity).progress = (op - 15).coerceIn(0, 80)
         findViewById<TextView>(R.id.tvOpacity).text = "Saydamlık: %$op"
 
         val c = CapsulePrefs.getCapCornerDp(this)
@@ -871,7 +914,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 CapsuleStateBus.notifTitle = "Doğrulama Kodu: 482190"
                 CapsuleStateBus.notifText = "Kopyalamak için dokunun"
                 CapsuleStateBus.notifIsVip = true
-                CapsuleStateBus.notifAccentColor = 0xFF22C55E.toInt()
+                CapsuleStateBus.notifAccentColor = 0xFF528C6F.toInt()
                 CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + 3200L
                 CapsuleStateBus.notifyChanged(true)
             },
@@ -914,11 +957,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         if (missing == 0) {
             tvHealthBadge.text = "Sorunsuz"
-            tvHealthBadge.setTextColor(Color.parseColor("#22C55E"))
+            tvHealthBadge.setTextColor(Color.parseColor("#528C6F"))
             tvHealthBadge.setBackgroundResource(R.drawable.bg_badge_charge)
         } else {
             tvHealthBadge.text = "$missing İzin Eksik"
-            tvHealthBadge.setTextColor(Color.parseColor("#F59E0B"))
+            tvHealthBadge.setTextColor(Color.parseColor("#B38B4D"))
             tvHealthBadge.setBackgroundResource(R.drawable.bg_badge_discharge)
         }
     }
@@ -989,6 +1032,44 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 refreshSettingsWidgets()
             }
             .setCancelable(false)
+            .show()
+    }
+
+    private fun showUserGuideDialog() {
+        val guideText = """
+            1. Şeffaf Cam Dinamik Ada
+            • Ne işe yarar: Ekranın üstünde bildirimleri, çalan müziği, aramaları ve cihaz durumunu yarı şeffaf cam kapsülde gösterir.
+            • Örnek: Ayarlar > Görünüm'den 'Saydamlık' çubuğunu %35-%45 arasına çekin; arka plandaki uygulama görünmeye devam eder.
+
+            2. Medya Kontrolü & Şarkı Sarma
+            • Ne işe yarar: Kapsüle dokunup genişlettiğinizde oynat/duraklat, sonraki/önceki ve alttaki sürüklenebilir çubukla şarkıyı istediğiniz saniyeye sarabilirsiniz.
+
+            3. Bölünmüş Çift Kapsül & Sayaç
+            • Ne işe yarar: Müzik çalarken alt araçlardan '+5 Dk' sayacı başlattığınızda ana kapsülün yanında ikinci bir mini baloncuk açılır.
+
+            4. Akıllı Doğrulama Kodu (OTP) Yakalayıcı
+            • Ne işe yarar: Banka veya giriş SMS'lerindeki 4-8 haneli kodları yakalar ve kapsülde tek dokunuşla 'Kodu Kopyala' butonu çıkarır.
+
+            5. Sinema & Odak (Çizim) Modu
+            • Sinema Modu: Yatay tam ekran video/oyun sırasında gereksiz bildirimlerin kapsülü açmasını engeller.
+            • Odak Modu: MatePad'de çizim/not alırken yalnızca müzik ve pil bilgisini bırakır.
+
+            6. Manyetik Klavye & M-Pencil Tepkisi
+            • MatePad'de kalem veya klavye bağlandığında/çıkarıldığında üstte kısa durum rozeti gösterir.
+
+            7. Wi-Fi Çift Cihaz Köprüsü (Oppo ↔ MatePad)
+            • Nasıl kullanılır: İki cihaz aynı Wi-Fi veya Hotspot'ta iken Cihazlar sekmesinden 'Şimdi Eşitle'ye dokunun. Ağ yayını engelliyorsa otomatik port taraması devreye girer; isterseniz üstte yazan IP adresini kutuya girip 'IP Kaydet' ile anında bağlayabilirsiniz.
+            • Özellikler: Pano gönderme, diğer cihazı çaldırma, uzaktan müzik kontrolü ve dosya/APK aktarımı.
+
+            8. Canlı Sensör, Pusula & Adaptör Skoru
+            • Pil sekmesi adaptör verimlilik skorunu (0-100) ve tahmini süreyi hesaplar.
+            • Sensör sekmesi yalnızca açıkken ekran Hz, çözünürlük, pusula ve Wi-Fi ping ölçer; sekmeden çıkınca 0 pil tüketir.
+        """.trimIndent()
+
+        AlertDialog.Builder(this)
+            .setTitle("PulseCapsule Kullanım Kılavuzu")
+            .setMessage(guideText)
+            .setPositiveButton("Anladım", null)
             .show()
     }
 }

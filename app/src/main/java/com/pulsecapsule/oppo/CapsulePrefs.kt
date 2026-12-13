@@ -60,6 +60,7 @@ object CapsulePrefs {
     const val KEY_PROFILE_IS_TABLET = "profile_is_tablet"
     const val KEY_TIMELINE_JSON = "timeline_json"
     const val KEY_DRAG_MODE = "drag_position_mode"
+    const val KEY_MANUAL_PEER_IP = "manual_peer_ip"
 
     fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -117,8 +118,7 @@ object CapsulePrefs {
     fun setLiquidGlass(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LIQUID_GLASS, v).apply()
 
     fun isExperimentalAnim(ctx: Context): Boolean {
-        val def = ctx.resources.configuration.smallestScreenWidthDp >= 600
-        return safeBool(ctx, KEY_EXP_ANIM, def)
+        return safeBool(ctx, KEY_EXP_ANIM, true)
     }
     fun setExperimentalAnim(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_EXP_ANIM, v).apply()
 
@@ -174,13 +174,13 @@ object CapsulePrefs {
     }
     fun setCapWidthDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_WIDTH, v).apply()
 
-    fun getCapOpacity(ctx: Context) = safeInt(ctx, KEY_CAP_OPACITY, 86).coerceIn(35, 100)
+    fun getCapOpacity(ctx: Context) = safeInt(ctx, KEY_CAP_OPACITY, 45).coerceIn(15, 95)
     fun setCapOpacity(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_OPACITY, v).apply()
 
     fun getCapCornerDp(ctx: Context) = safeInt(ctx, KEY_CAP_CORNER, 24).coerceIn(12, 34)
     fun setCapCornerDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_CORNER, v).apply()
 
-    fun getCapBorderWidthDp(ctx: Context) = safeInt(ctx, KEY_CAP_BORDER_W, 2).coerceIn(1, 4)
+    fun getCapBorderWidthDp(ctx: Context) = safeInt(ctx, KEY_CAP_BORDER_W, 1).coerceIn(1, 3)
     fun setCapBorderWidthDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_BORDER_W, v).apply()
 
     fun getCapTextScale(ctx: Context) = safeInt(ctx, KEY_CAP_TEXT_SCALE, 100).coerceIn(85, 120)
@@ -253,6 +253,8 @@ object CapsulePrefs {
     fun setBootAutoStart(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_BOOT_AUTO, v).apply()
 
     fun isDragMode(ctx: Context) = safeBool(ctx, KEY_DRAG_MODE, false)
+    fun getManualPeerIp(ctx: Context) = safeStr(ctx, KEY_MANUAL_PEER_IP, "").trim()
+    fun setManualPeerIp(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_MANUAL_PEER_IP, v.trim()).apply()
     fun setDragMode(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_DRAG_MODE, v).apply()
 
     fun getWhitelistPkgs(ctx: Context) = safeStr(ctx, KEY_WHITELIST_PKGS, "")

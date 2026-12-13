@@ -39,13 +39,16 @@ class CapsuleNotificationListener : NotificationListenerService() {
         val pkg = sbn.packageName ?: return
         if (pkg == packageName) return
 
-        val isMediaPkg = pkg == "com.spotify.music" ||
-            pkg.contains("youtube") ||
-            pkg.contains("music") ||
-            pkg.contains("soundcloud") ||
-            pkg.contains("deezer")
+        val pLow = pkg.lowercase()
+        val isMediaPkg = pLow == "com.spotify.music" ||
+            pLow.contains("youtube") ||
+            pLow.contains("music") ||
+            pLow.contains("mediacenter") ||
+            pLow.contains("soundcloud") ||
+            pLow.contains("deezer") ||
+            pLow.contains("apple.android.music")
 
-        if (pkg == "com.spotify.music") {
+        if (isMediaPkg) {
             refreshNow(this)
             return
         }
@@ -77,13 +80,18 @@ class CapsuleNotificationListener : NotificationListenerService() {
             return
         }
 
-        // İndirme Çubuğu: Medya ve sahte transport bildirimlerini kesinlikle hariç tut!
+        // İndirme Çubuğu: Yalnızca gerçek indirme/tarayıcı/mağaza paketlerini al; medya oynatıcıları kesinlikle hariç tut!
         val isTransportOrMedia = notif.category == Notification.CATEGORY_TRANSPORT ||
+            notif.category == Notification.CATEGORY_SERVICE ||
             extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             isMediaPkg
+        val isDownloadPkg = pLow.contains("download") || pLow.contains("browser") || pLow.contains("chrome") ||
+            pLow.contains("firefox") || pLow.contains("opera") || pLow.contains("vending") ||
+            pLow.contains("appgallery") || pLow.contains("market") || pLow.contains("files") ||
+            pLow.contains("drive")
         val pMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
         val pCur = extras.getInt(Notification.EXTRA_PROGRESS, -1)
-        if (!isTransportOrMedia && pMax > 0 && pCur in 0..pMax) {
+        if (!isTransportOrMedia && isDownloadPkg && pMax > 0 && pCur in 0..pMax) {
             val pct = ((pCur * 100f) / pMax).toInt().coerceIn(0, 100)
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "İndiriliyor"
             CapsuleStateBus.downloadTitle = title
@@ -141,7 +149,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             CapsuleStateBus.notifText = showText
             CapsuleStateBus.notifPkg = pkg
             CapsuleStateBus.notifIcon = loadAppIconBitmap(pkg)
-            CapsuleStateBus.notifAccentColor = if (isVip) 0xFFF59E0B.toInt() else appAccentColor(pkg)
+            CapsuleStateBus.notifAccentColor = if (isVip) 0xFF9C7B4C.toInt() else appAccentColor(pkg)
             CapsuleStateBus.notifIsVip = isVip
             CapsuleStateBus.notifIntent = notif.contentIntent
             CapsuleStateBus.notifExpiresAt = System.currentTimeMillis() + hideMs
@@ -175,11 +183,11 @@ class CapsuleNotificationListener : NotificationListenerService() {
     }
 
     private fun appAccentColor(pkg: String): Int = when {
-        pkg.contains("whatsapp") -> 0xFF25D366.toInt()
-        pkg.contains("instagram") -> 0xFFE1306C.toInt()
-        pkg.contains("telegram") -> 0xFF229ED9.toInt()
-        pkg.contains("gm") || pkg.contains("mail") -> 0xFFEA4335.toInt()
-        else -> 0xFF38BDF8.toInt()
+        pkg.contains("whatsapp") -> 0xFF4E7F65.toInt()
+        pkg.contains("instagram") -> 0xFF8A566B.toInt()
+        pkg.contains("telegram") -> 0xFF4F758F.toInt()
+        pkg.contains("gm") || pkg.contains("mail") -> 0xFF8C534E.toInt()
+        else -> 0xFF5E748C.toInt()
     }
 
     private fun loadAppIconBitmap(pkg: String): Bitmap? {
@@ -234,6 +242,18 @@ class CapsuleNotificationListener : NotificationListenerService() {
             val pb = ctrl.playbackState
             val nowPlaying = pb?.state == PlaybackState.STATE_PLAYING
 
+            if (CapsuleStateBus.activeController != ctrl) {
+                try {
+                    ctrl.registerCallback(object : MediaController.Callback() {
+                        override fun onPlaybackStateChanged(state: PlaybackState?) {
+                            refreshNow(ctx ?: return)
+                        }
+                        override fun onMetadataChanged(metadata: MediaMetadata?) {
+                            refreshNow(ctx ?: return)
+                        }
+                    })
+                } catch (_: Exception) {}
+            }
             CapsuleStateBus.activeController = ctrl
             CapsuleStateBus.isPlaying = nowPlaying
             if (pb != null) {

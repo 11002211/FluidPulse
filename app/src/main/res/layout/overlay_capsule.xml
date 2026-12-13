@@ -28,6 +28,7 @@
 
         <TextView
             android:id="@+id/tvDotIdleText"
+            android:fontFeatureSettings="tnum"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text=""
@@ -74,7 +75,7 @@
                         android:layout_height="28dp"
                         android:max="100"
                         android:progress="0"
-                        android:progressTint="#22C55E"
+                        android:progressTint="#94A3B8"
                         android:progressBackgroundTint="#1E293B"
                         android:visibility="gone" />
 
@@ -149,17 +150,25 @@
                     <View
                         android:id="@+id/eqBar3"
                         android:layout_width="2.5dp"
-                        android:layout_height="9dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="2dp"
+                        android:background="@drawable/bg_eq_bar" />
+
+                    <View
+                        android:id="@+id/eqBar4"
+                        android:layout_width="2.5dp"
+                        android:layout_height="12dp"
                         android:background="@drawable/bg_eq_bar" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/tvMiniRight"
+                    android:fontFeatureSettings="tnum"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text=""
-                    android:textColor="#22C55E"
+                    android:textColor="#E5E7EB"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />
 
@@ -174,7 +183,7 @@
                     android:paddingEnd="6dp"
                     android:paddingBottom="2dp"
                     android:text="30dk Sustur"
-                    android:textColor="#F59E0B"
+                    android:textColor="#CBD5E1"
                     android:textSize="9.5sp"
                     android:visibility="gone" />
             </LinearLayout>
@@ -190,7 +199,7 @@
                 android:max="100"
                 android:progress="0"
                 android:progressBackgroundTint="#1E293B"
-                android:progressTint="#38BDF8"
+                android:progressTint="#94A3B8"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -208,10 +217,11 @@
 
             <TextView
                 android:id="@+id/tvSplitText"
+                android:fontFeatureSettings="tnum"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="04:55"
-                android:textColor="#22C55E"
+                android:textColor="#E5E7EB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -234,8 +244,8 @@
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/imgExpArt"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
                 android:background="#1E242E"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_vec_play"
@@ -273,10 +283,15 @@
                     android:id="@+id/tvExpAudioOut"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="🔊 Hoparlör"
-                    android:textColor="#38BDF8"
-                    android:textSize="10sp" />
+                    android:layout_marginTop="3dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:text="Ses: Hoparlör ▾"
+                    android:textColor="#CBD5E1"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <ImageButton
@@ -293,15 +308,77 @@
             android:layout_width="match_parent"
             android:layout_height="34dp"
             android:layout_marginTop="8dp"
-            android:backgroundTint="#22C55E"
+            android:backgroundTint="#334155"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="Kodu Kopyala"
             android:textAllCaps="false"
-            android:textColor="#0B0E13"
+            android:textColor="#FFFFFF"
             android:textSize="11.5sp"
             android:textStyle="bold"
             android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layoutExpTimerControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExpTimerPlus1"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="0dp"
+                android:padding="2dp"
+                android:text="+1 Dk"
+                android:textAllCaps="false"
+                android:textColor="#E2E8F0"
+                android:textSize="10.5sp"
+                app:strokeColor="#334155" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExpTimerPlus5"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="0dp"
+                android:padding="2dp"
+                android:text="+5 Dk"
+                android:textAllCaps="false"
+                android:textColor="#E2E8F0"
+                android:textSize="10.5sp"
+                app:strokeColor="#334155" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExpTimerReset"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="0dp"
+                android:padding="2dp"
+                android:text="Sıfırla"
+                android:textAllCaps="false"
+                android:textColor="#CBD5E1"
+                android:textSize="10.5sp"
+                app:strokeColor="#334155" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/layoutExpMusicProgress"
@@ -314,27 +391,28 @@
 
             <TextView
                 android:id="@+id/tvExpPosTime"
+                android:fontFeatureSettings="tnum"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="00:00"
                 android:textColor="#9CA3AF"
                 android:textSize="10sp" />
 
-            <ProgressBar
-                android:id="@+id/progressExpMusic"
-                style="?android:attr/progressBarStyleHorizontal"
+            <SeekBar
+                android:id="@+id/seekExpMusic"
                 android:layout_width="0dp"
-                android:layout_height="4dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:max="1000"
                 android:progress="0"
-                android:progressBackgroundTint="#252B36"
-                android:progressTint="#22C55E" />
+                android:progressTint="#94A3B8"
+                android:thumbTint="#F8FAFC" />
 
             <TextView
                 android:id="@+id/tvExpDurTime"
+                android:fontFeatureSettings="tnum"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="00:00"
@@ -395,12 +473,13 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:max="100"
-                android:progressTint="#38BDF8"
+                android:progressTint="#94A3B8"
                 android:thumbTint="#F8FAFC" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tvExpBatteryInfo"
+            android:fontFeatureSettings="tnum"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -422,10 +501,15 @@
                 android:layout_height="36dp"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:padding="4dp"
                 android:text="Fener"
+                android:maxLines="1"
+                android:ellipsize="end"
+                app:iconSize="14dp"
+                app:iconPadding="4dp"
                 android:textAllCaps="false"
                 android:textColor="#E2E8F0"
                 android:textSize="10.5sp"
@@ -439,10 +523,15 @@
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:padding="4dp"
                 android:text="Sessiz"
+                android:maxLines="1"
+                android:ellipsize="end"
+                app:iconSize="14dp"
+                app:iconPadding="4dp"
                 android:textAllCaps="false"
                 android:textColor="#E2E8F0"
                 android:textSize="10.5sp"
@@ -455,12 +544,17 @@
                 android:layout_height="36dp"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:padding="4dp"
                 android:text="Sayaç"
+                android:maxLines="1"
+                android:ellipsize="end"
+                app:iconSize="14dp"
+                app:iconPadding="4dp"
                 android:textAllCaps="false"
-                android:textColor="#22C55E"
+                android:textColor="#E5E7EB"
                 android:textSize="10.5sp"
                 app:strokeColor="#2D3542" />
         </LinearLayout>

@@ -28,14 +28,14 @@ class BatteryChartView @JvmOverloads constructor(
         pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
     }
     private val localPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#22C55E")
+        color = Color.parseColor("#4E8C6F")
         style = Paint.Style.STROKE
         strokeWidth = 5f
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
     private val remotePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#38BDF8")
+        color = Color.parseColor("#64748B")
         style = Paint.Style.STROKE
         strokeWidth = 4.5f
         strokeCap = Paint.Cap.ROUND
@@ -92,7 +92,7 @@ class BatteryChartView @JvmOverloads constructor(
             wavePath.close()
             fillPaint.shader = LinearGradient(
                 0f, baseY, 0f, h - padB,
-                Color.parseColor("#3322C55E"), Color.TRANSPARENT, Shader.TileMode.CLAMP
+                Color.parseColor("#284E8C6F"), Color.TRANSPARENT, Shader.TileMode.CLAMP
             )
             canvas.drawPath(wavePath, fillPaint)
             postInvalidateDelayed(60L)
