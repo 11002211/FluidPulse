@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PulseCapsule"
+rootProject.name = "Pulse"
 include(":app")

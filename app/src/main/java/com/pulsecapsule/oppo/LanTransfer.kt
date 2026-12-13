@@ -28,16 +28,16 @@ object LanTransfer {
                     return@Thread
                 }
                 val t0 = System.currentTimeMillis()
-                val tcp = Socket()
-                tcp.connect(InetSocketAddress(ip, LocalLanSync.TCP_PORT), 2500)
-                tcp.soTimeout = 5000
-                val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
-                val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
-                val signed = LocalLanSync.signRequest(ctx, payload)
-                dos.writeUTF(signed.toString())
-                dos.flush()
-                val resp = dis.readUTF()
-                tcp.close()
+                val resp = Socket().use { tcp ->
+                    tcp.connect(InetSocketAddress(ip, LocalLanSync.TCP_PORT), 2500)
+                    tcp.soTimeout = 5000
+                    val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
+                    val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
+                    val signed = LocalLanSync.signRequest(ctx, payload)
+                    dos.writeUTF(signed.toString())
+                    dos.flush()
+                    dis.readUTF()
+                }
                 val rtt = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
                 onDone?.invoke(true, "$resp (${rtt} ms)")
             } catch (e: Exception) {
@@ -74,7 +74,7 @@ object LanTransfer {
         Thread({
             try {
                 val apkFile = File(ctx.applicationInfo.sourceDir)
-                sendFileStream(ctx, "PulseCapsule_v3_1.apk", apkFile.length(), FileInputStream(apkFile), onDone)
+                sendFileStream(ctx, "Pulse_v4.0.apk", apkFile.length(), FileInputStream(apkFile), onDone)
             } catch (e: Exception) {
                 onDone(false, "APK okunamadı: ${e.message}")
             }
@@ -111,35 +111,35 @@ object LanTransfer {
                 onDone(false, "Diğer cihaz aynı Wi-Fi'da bulunamadı.")
                 return
             }
-            val tcp = Socket()
             if (size <= 0L || size > 100L * 1024L * 1024L) {
                 ins.close()
                 onDone(false, "Dosya boyutu geçersiz veya 100 MB sınırını aşıyor.")
                 return
             }
-            tcp.connect(InetSocketAddress(ip, LocalLanSync.TCP_PORT), 3500)
-            tcp.soTimeout = 10_000
-            val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
-            val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
-            val header = LocalLanSync.signRequest(
-                ctx,
-                JSONObject()
-                    .put("cmd", "FILE_TRANSFER")
-                    .put("fileName", fileName)
-                    .put("size", size)
-            )
-            dos.writeUTF(header.toString())
-            val buf = ByteArray(8192)
-            ins.use { input ->
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    dos.write(buf, 0, n)
+            val resp = Socket().use { tcp ->
+                tcp.connect(InetSocketAddress(ip, LocalLanSync.TCP_PORT), 3500)
+                tcp.soTimeout = 10_000
+                val dos = DataOutputStream(BufferedOutputStream(tcp.getOutputStream()))
+                val dis = DataInputStream(BufferedInputStream(tcp.getInputStream()))
+                val header = LocalLanSync.signRequest(
+                    ctx,
+                    JSONObject()
+                        .put("cmd", "FILE_TRANSFER")
+                        .put("fileName", fileName)
+                        .put("size", size)
+                )
+                dos.writeUTF(header.toString())
+                val buf = ByteArray(8192)
+                ins.use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        dos.write(buf, 0, n)
+                    }
                 }
+                dos.flush()
+                dis.readUTF()
             }
-            dos.flush()
-            val resp = dis.readUTF()
-            tcp.close()
             onDone(true, "✅ $fileName diğer cihaza gönderildi ($resp).")
         } catch (e: Exception) {
             onDone(false, "Aktarım hatası: ${e.message}")

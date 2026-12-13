@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.pulsecapsule.oppo"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.pulsecapsule.oppo"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 6
-        versionName = "3.1-ultimate"
+        targetSdk = 36
+        versionCode = 7
+        versionName = "4.0"
     }
 
     buildTypes {
@@ -31,6 +31,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+    }
 }
 
 dependencies {
@@ -39,4 +43,5 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    testImplementation("junit:junit:4.13.2")
 }

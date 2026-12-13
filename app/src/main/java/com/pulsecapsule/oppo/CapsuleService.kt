@@ -15,6 +15,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -37,7 +38,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.app.NotificationManager
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -53,6 +53,7 @@ import androidx.core.app.NotificationCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.imageview.ShapeableImageView
 import java.text.SimpleDateFormat
+import java.util.concurrent.Executors
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -151,17 +152,21 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var lastRxBytes = 0L
     private var lastRxTs = 0L
     private var lastSpeedStr = ""
-    private var flashOn = false
-    private var torchCameraId: String? = null
-    private var torchCallback: CameraManager.TorchCallback? = null
+    private lateinit var quickTools: CapsuleQuickTools
     private var lastTapMs = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val dbExecutor = Executors.newSingleThreadExecutor()
     private var collapseRunnable: Runnable? = null
 
     private val tickerRunnable = object : Runnable {
         override fun run() {
             if (isServiceDestroyed) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@CapsuleService)) {
+                AppLog.w("Service", "Overlay izni sonradan kaldırıldı, servis güvenli kapatılıyor")
+                stopSelf()
+                return
+            }
             if (currentMode != CapsuleMode.DOT) {
                 updateLiveMetrics()
                 bindCurrentContent()
@@ -215,7 +220,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (isServiceDestroyed) return@post
                 if (CapsuleStateBus.isMainActivityForeground && !CapsulePrefs.isPreviewTouch(this@CapsuleService) && !CapsuleStateBus.tourActive) {
                     if (currentMode != CapsuleMode.DOT) {
-                        collapseToDot()
+                        collapseAnimatedToDot()
                     }
                     bindCurrentContent()
                     return@post
@@ -295,16 +300,27 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         db = BatteryLogDb(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
-        startForeground(NOTIF_ID, buildForegroundNotification())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, buildForegroundNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIF_ID, buildForegroundNotification())
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             stopSelf()
             return
         }
-        inflateOverlay()
+        try {
+            inflateOverlay()
+        } catch (t: Throwable) {
+            AppLog.e("Service", "Overlay başlatılamadı", t)
+            stopSelf()
+            return
+        }
         CapsulePrefs.prefs(this).registerOnSharedPreferenceChangeListener(this)
         CapsuleStateBus.addListener(stateListener)
-        registerTorchCallback()
+        quickTools = CapsuleQuickTools(this, mainHandler) { if (!isServiceDestroyed) bindCurrentContent() }
+        quickTools.registerTorchCallback()
 
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
@@ -323,14 +339,16 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         } catch (_: Exception) {}
 
         registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { handleBatteryEvent(it) }
-        LocalLanSync.startServer(this, db)
+        if (CapsulePrefs.isLanSyncEnabled(this)) {
+            LocalLanSync.startServer(this, db)
+        }
         CapsuleNotificationListener.refreshNow(this)
         CapsulePrefs.prefs(this).edit().putBoolean(CapsulePrefs.KEY_RUNNING, true).apply()
         bindDotIdleVisual()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this))) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -593,8 +611,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         btn.setOnClickListener {
             SafeSystemBridge.tickHaptic(this, it)
             when (CapsulePrefs.getToolSlot(this, slot)) {
-                0 -> toggleFlashlight()
-                1 -> toggleMute()
+                0 -> quickTools.toggleFlashlight()
+                1 -> quickTools.toggleMute()
                 2 -> {
                     val base = maxOf(System.currentTimeMillis(), CapsuleStateBus.timerEndAt)
                     CapsuleStateBus.timerEndAt = base + 5 * 60_000L
@@ -890,7 +908,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private fun showMiniAnimated(customHideMs: Long? = null) {
         if (CapsuleStateBus.isMainActivityForeground && !CapsulePrefs.isPreviewTouch(this) && !CapsuleStateBus.tourActive) {
-            if (currentMode != CapsuleMode.DOT) collapseToDot()
+            if (currentMode != CapsuleMode.DOT) collapseAnimatedToDot()
             return
         }
         val now = System.currentTimeMillis()
@@ -1178,7 +1196,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
             else -> {
                 imgMiniIcon.setImageResource(if (lastLoggedCharging) R.drawable.ic_vec_charge else R.drawable.ic_vec_battery)
-                tvMiniText.text = if (lastLoggedCharging) "Şarj Oluyor" else "PulseCapsule"
+                tvMiniText.text = if (lastLoggedCharging) "Şarj Oluyor" else "Pulse"
                 tvMiniRight.text = "%${lastLoggedLevel.coerceAtLeast(0)}"
             }
         }
@@ -1236,7 +1254,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     imgExpArt.setImageResource(R.drawable.ic_vec_charge)
                 }
                 else -> {
-                    tvExpTitle.text = "PulseCapsule Hazır"
+                    tvExpTitle.text = "Pulse v4 Hazır"
                     tvExpSubtitle.text = "Medya veya bildirim bekleniyor"
                     imgExpArt.setImageResource(R.drawable.ic_vec_capsule)
                 }
@@ -1330,7 +1348,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val nowMs = System.currentTimeMillis()
         val periodicDue = (nowMs - lastPeriodicLogTs) >= 300_000L
         if (pct != lastLoggedLevel || isCharging != lastLoggedCharging || periodicDue) {
-            db.insertEvent(pct, isCharging, tempTenths, voltageMv, currentMa)
+            dbExecutor.execute { try { db.insertEvent(pct, isCharging, tempTenths, voltageMv, currentMa) } catch (_: Exception) {} }
             lastPeriodicLogTs = nowMs
 
             if (plugChanged || (isCharging && sessionStartTs == 0L)) {
@@ -1352,7 +1370,12 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 }
             } else if (!isCharging && lastLoggedCharging && sessionStartTs > 0L) {
                 val avgWattTenths = if (sessionWattSamples > 0) ((sessionWattSum / sessionWattSamples) * 10.0).toInt() else 0
-                db.insertSession(sessionStartTs, System.currentTimeMillis(), sessionStartLevel, pct, sessionMaxTemp, sessionPlugType, avgWattTenths)
+                val endTs = System.currentTimeMillis()
+                val sStartTs = sessionStartTs
+                val sStartLvl = sessionStartLevel
+                val sMaxTemp = sessionMaxTemp
+                val sPlug = sessionPlugType
+                dbExecutor.execute { try { db.insertSession(sStartTs, endTs, sStartLvl, pct, sMaxTemp, sPlug, avgWattTenths) } catch (_: Exception) {} }
                 sessionStartTs = 0L
             }
 
@@ -1369,24 +1392,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun applyToolMeta(btn: MaterialButton, type: Int) {
-        var active = false
-        when (type) {
-            0 -> { active = flashOn; btn.text = if (flashOn) "Fener Açık" else "Fener"; btn.setIconResource(R.drawable.ic_vec_flash) }
-            1 -> {
-                val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                when (am.ringerMode) {
-                    AudioManager.RINGER_MODE_SILENT -> { active = true; btn.text = "Sessiz" }
-                    AudioManager.RINGER_MODE_VIBRATE -> { active = true; btn.text = "Titreşim" }
-                    else -> { active = false; btn.text = "Titreşim" }
-                }
-                btn.setIconResource(R.drawable.ic_vec_mute)
-            }
-            2 -> { active = CapsuleStateBus.timerEndAt > System.currentTimeMillis(); btn.text = "+5 Dk"; btn.setIconResource(R.drawable.ic_vec_timer) }
-            3 -> { btn.text = "Pano"; btn.setIconResource(R.drawable.ic_vec_clip) }
-            4 -> { btn.text = "Eşitle"; btn.setIconResource(R.drawable.ic_vec_devices) }
-            5 -> { btn.text = "Çaldır"; btn.setIconResource(R.drawable.ic_vec_ping) }
-            else -> { val foc = CapsulePrefs.isFocusMode(this); active = foc; btn.text = if (foc) "Odak Açık" else "Odak"; btn.setIconResource(R.drawable.ic_vec_focus) }
-        }
+        val active = if (::quickTools.isInitialized) quickTools.applyToolMeta(btn, type) else false
         btn.setStrokeColor(ColorStateList.valueOf(if (active) 0xFF94A3B8.toInt() else 0xFF2D3542.toInt()))
         btn.setBackgroundColor(if (active) 0x2694A3B8 else 0x00000000)
     }
@@ -1394,75 +1400,6 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun formatTimer(ms: Long): String {
         val sec = (ms / 1000L).coerceAtLeast(0L)
         return String.format("%02d:%02d", sec / 60, sec % 60)
-    }
-
-    private fun findFlashCameraId(cm: CameraManager): String? {
-        var fallback: String? = null
-        for (id in cm.cameraIdList) {
-            val chars = try { cm.getCameraCharacteristics(id) } catch (_: Exception) { continue }
-            val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            if (!hasFlash) continue
-            val facing = chars.get(CameraCharacteristics.LENS_FACING)
-            if (facing == CameraCharacteristics.LENS_FACING_BACK) return id
-            if (fallback == null) fallback = id
-        }
-        return fallback
-    }
-
-    private fun registerTorchCallback() {
-        try {
-            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            torchCameraId = findFlashCameraId(cm)
-            val cb = object : CameraManager.TorchCallback() {
-                override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-                    if (torchCameraId == null || cameraId == torchCameraId) {
-                        torchCameraId = cameraId
-                        flashOn = enabled
-                        mainHandler.post { if (!isServiceDestroyed) bindCurrentContent() }
-                    }
-                }
-
-                override fun onTorchModeUnavailable(cameraId: String) {
-                    if (cameraId == torchCameraId) {
-                        flashOn = false
-                        mainHandler.post { if (!isServiceDestroyed) bindCurrentContent() }
-                    }
-                }
-            }
-            torchCallback = cb
-            cm.registerTorchCallback(cb, mainHandler)
-        } catch (_: Exception) {}
-    }
-
-    private fun toggleFlashlight() {
-        try {
-            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val id = torchCameraId ?: findFlashCameraId(cm)
-            if (id == null) {
-                Toast.makeText(this, "Bu cihazda flaş donanımı bulunamadı", Toast.LENGTH_SHORT).show()
-                return
-            }
-            val target = !flashOn
-            cm.setTorchMode(id, target)
-            torchCameraId = id
-            flashOn = target
-            bindCurrentContent()
-        } catch (_: Exception) {
-            Toast.makeText(this, "Fener açılamadı (kamera meşgul olabilir)", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun toggleMute() {
-        try {
-            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val canDnd = nm.isNotificationPolicyAccessGranted
-            am.ringerMode = when (am.ringerMode) {
-                AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
-                AudioManager.RINGER_MODE_VIBRATE -> if (canDnd) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL
-                else -> AudioManager.RINGER_MODE_NORMAL
-            }
-        } catch (_: Exception) {}
     }
 
     private fun openSpotify() {
@@ -1478,6 +1415,13 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
+        if (key == CapsulePrefs.KEY_LAN_SYNC) {
+            if (CapsulePrefs.isLanSyncEnabled(this)) {
+                LocalLanSync.startServer(this, db)
+            } else {
+                LocalLanSync.stopServer()
+            }
+        }
         mainHandler.post {
             updateWindowPositionForMode(currentMode)
             if (currentMode != CapsuleMode.DOT) {
@@ -1492,7 +1436,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val ch = NotificationChannel(CHANNEL_ID, "PulseCapsule", NotificationManager.IMPORTANCE_MIN)
+            val ch = NotificationChannel(CHANNEL_ID, "Pulse", NotificationManager.IMPORTANCE_MIN)
             nm.createNotificationChannel(ch)
         }
     }
@@ -1501,7 +1445,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vec_capsule)
-            .setContentTitle("PulseCapsule v3.1 Aktif")
+            .setContentTitle("Pulse v4 Aktif")
             .setContentText("Akıllı Ada & Çift Cihaz Köprüsü")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -1513,11 +1457,12 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         eqRunning = false
         cancelPendingSingleTap()
         mainHandler.removeCallbacksAndMessages(null)
+        dbExecutor.shutdownNow()
         motion.cancelAll(if (::rootView.isInitialized) rootView else null)
         LocalLanSync.stopServer()
         CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(this)
         CapsuleStateBus.removeListener(stateListener)
-        try { torchCallback?.let { (getSystemService(Context.CAMERA_SERVICE) as CameraManager).unregisterTorchCallback(it) } } catch (_: Exception) {}
+        if (::quickTools.isInitialized) quickTools.unregister()
         try { (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this) } catch (_: Exception) {}
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
         if (::rootView.isInitialized && rootView.isAttachedToWindow) {

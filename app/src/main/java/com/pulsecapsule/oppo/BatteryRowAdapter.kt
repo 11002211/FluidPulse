@@ -4,6 +4,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -19,14 +21,7 @@ data class UiTableRow(
     val colPower: String
 )
 
-class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
-
-    private var items: List<UiTableRow> = emptyList()
-
-    fun submitList(list: List<UiTableRow>) {
-        items = list
-        notifyDataSetChanged()
-    }
+class BatteryRowAdapter : ListAdapter<UiTableRow, BatteryRowAdapter.VH>(DIFF_CALLBACK) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_battery_row, parent, false)
@@ -34,7 +29,7 @@ class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val item = items[position]
+        val item = getItem(position)
         holder.itemView.setBackgroundColor(if (position % 2 == 0) 0x00000000 else 0x08FFFFFF)
         holder.tvTime.text = item.colTime
         holder.tvStatus.text = item.colStatus
@@ -45,8 +40,6 @@ class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
         holder.tvPower.text = item.colPower
     }
 
-    override fun getItemCount(): Int = items.size
-
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val tvTime: TextView = v.findViewById(R.id.tvRowTime)
         val tvStatus: TextView = v.findViewById(R.id.tvRowStatus)
@@ -56,6 +49,16 @@ class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
     }
 
     companion object {
+        private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<UiTableRow>() {
+            override fun areItemsTheSame(oldItem: UiTableRow, newItem: UiTableRow): Boolean {
+                return oldItem.colTime == newItem.colTime && oldItem.colStatus == newItem.colStatus
+            }
+
+            override fun areContentsTheSame(oldItem: UiTableRow, newItem: UiTableRow): Boolean {
+                return oldItem == newItem
+            }
+        }
+
         fun fromEvents(events: List<BatteryEventRow>): List<UiTableRow> {
             val sdf = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
             return events.map { e ->

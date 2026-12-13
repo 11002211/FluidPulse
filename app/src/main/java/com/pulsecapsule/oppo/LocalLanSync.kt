@@ -2,6 +2,7 @@ package com.pulsecapsule.oppo
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.media.RingtoneManager
 import android.net.wifi.WifiManager
@@ -10,6 +11,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
+import android.provider.MediaStore
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.KeyEvent
@@ -48,6 +50,8 @@ object LocalLanSync {
     private const val TIMESTAMP_WINDOW_MS = 120_000L
 
     @Volatile private var running = false
+    @Volatile var isServerBound = false
+    @Volatile var lastServerError: String? = null
     private var udpSocket: DatagramSocket? = null
     private var tcpServer: ServerSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -111,8 +115,14 @@ object LocalLanSync {
     }
 
     fun startServer(context: Context, db: BatteryLogDb) {
+        if (!CapsulePrefs.isLanSyncEnabled(context)) {
+            stopServer()
+            return
+        }
         if (running) return
         running = true
+        isServerBound = false
+        lastServerError = null
         val appCtx = context.applicationContext
         val myUuid = CapsulePrefs.getDeviceUuid(appCtx)
         clientPool = ThreadPoolExecutor(
@@ -166,6 +176,8 @@ object LocalLanSync {
                     bind(InetSocketAddress(TCP_PORT))
                 }
                 tcpServer = srv
+                isServerBound = true
+                lastServerError = null
                 while (running) {
                     val client = srv.accept()
                     if (!CapsulePrefs.isLanSyncEnabled(appCtx)) {
@@ -186,7 +198,13 @@ object LocalLanSync {
                         try { client.close() } catch (_: Exception) {}
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                if (running) {
+                    lastServerError = e.message ?: "TCP başlatma hatası"
+                    isServerBound = false
+                    stopServer()
+                }
+            }
         }, "PulseTcpServer").apply { isDaemon = true; start() }
     }
 
@@ -293,15 +311,13 @@ object LocalLanSync {
                         dos.flush()
                         return
                     }
-                    val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PulseCapsule")
-                    if (!outDir.exists()) outDir.mkdirs()
-                    if (outDir.usableSpace < size + 16L * 1024L * 1024L) {
+                    val cacheDir = ctx.cacheDir
+                    if (cacheDir.usableSpace < size + 16L * 1024L * 1024L) {
                         dos.writeUTF("ERR_DISK: Yetersiz depolama alanı")
                         dos.flush()
                         return
                     }
-                    val tmpFile = File.createTempFile("pulse_rx_", ".tmp", outDir)
-                    val outFile = File(outDir, safeName)
+                    val tmpFile = File.createTempFile("pulse_rx_", ".tmp", cacheDir)
                     var received = 0L
                     try {
                         val buf = ByteArray(8192)
@@ -316,24 +332,42 @@ object LocalLanSync {
                             fos.flush()
                         }
                         if (received != size) {
-                            tmpFile.delete()
                             dos.writeUTF("ERR_INCOMPLETE")
                             dos.flush()
                             return
                         }
-                        if (outFile.exists()) outFile.delete()
-                        if (!tmpFile.renameTo(outFile)) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val cv = ContentValues().apply {
+                                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/PulseCapsule")
+                                put(MediaStore.Downloads.IS_PENDING, 1)
+                            }
+                            val resolver = ctx.contentResolver
+                            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                            if (uri == null) {
+                                dos.writeUTF("ERR_STORAGE")
+                                dos.flush()
+                                return
+                            }
+                            resolver.openOutputStream(uri)?.use { out ->
+                                tmpFile.inputStream().use { inp -> inp.copyTo(out) }
+                            }
+                            cv.clear()
+                            cv.put(MediaStore.Downloads.IS_PENDING, 0)
+                            resolver.update(uri, cv, null, null)
+                        } else {
+                            val outDir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "PulseCapsule")
+                            if (!outDir.exists()) outDir.mkdirs()
+                            val outFile = File(outDir, safeName)
                             tmpFile.copyTo(outFile, overwrite = true)
-                            tmpFile.delete()
                         }
-                        dos.writeUTF("SAVED:${outFile.name}")
+                        dos.writeUTF("SAVED:$safeName")
                         dos.flush()
-                        CapsuleStateBus.remotePeerAlertText = "Dosya Alındı: ${outFile.name}"
+                        CapsuleStateBus.remotePeerAlertText = "Dosya Alındı: $safeName"
                         CapsuleStateBus.remotePeerAlertExpiresAt = System.currentTimeMillis() + 5500L
                         CapsuleStateBus.notifyChanged(triggerReveal = true)
-                    } catch (e: Exception) {
+                    } finally {
                         tmpFile.delete()
-                        throw e
                     }
                 }
             }
@@ -365,6 +399,7 @@ object LocalLanSync {
 
     fun stopServer() {
         running = false
+        isServerBound = false
         try { udpSocket?.close() } catch (_: Exception) {}
         try { tcpServer?.close() } catch (_: Exception) {}
         try { clientPool?.shutdownNow() } catch (_: Exception) {}
@@ -448,9 +483,12 @@ object LocalLanSync {
             }
         }
 
-        lastPeerIp?.let { cached ->
-            probeTcpPeer(cached, myUuid, 450)?.let {
+        val savedPeerIp = lastPeerIp ?: CapsulePrefs.getLastVerifiedPeerIp(ctx).ifEmpty { null }
+        savedPeerIp?.let { cached ->
+            probeTcpPeer(cached, myUuid, 550)?.let {
+                lastPeerIp = it.first
                 lastPeerName = it.second
+                CapsulePrefs.setLastVerifiedPeerIp(ctx, it.first)
                 return it
             }
         }
@@ -490,6 +528,7 @@ object LocalLanSync {
                             val ip = pkt.address.hostAddress ?: continue
                             lastPeerIp = ip
                             lastPeerName = foundName
+                            CapsulePrefs.setLastVerifiedPeerIp(ctx, ip)
                             return Pair(ip, foundName)
                         }
                     } catch (_: Exception) { break }
@@ -504,13 +543,15 @@ object LocalLanSync {
         if (myIp.count { it == '.' } == 3) {
             val prefix = myIp.substringBeforeLast(".")
             val found = AtomicReference<Pair<String, String>?>(null)
-            val pool = Executors.newFixedThreadPool(24)
-            for (host in 1..254) {
+            val pool = Executors.newFixedThreadPool(4)
+            val orderedHosts = (1..30).toList() + (100..140).toList() + (31..99).toList() + (141..254).toList()
+            for (host in orderedHosts) {
+                if (found.get() != null) break
                 val ip = "$prefix.$host"
                 if (ip == myIp) continue
                 pool.execute {
                     if (found.get() != null) return@execute
-                    probeTcpPeer(ip, myUuid, 220)?.let { res ->
+                    probeTcpPeer(ip, myUuid, 150)?.let { res ->
                         found.compareAndSet(null, res)
                     }
                 }
@@ -521,6 +562,7 @@ object LocalLanSync {
             found.get()?.let {
                 lastPeerIp = it.first
                 lastPeerName = it.second
+                CapsulePrefs.setLastVerifiedPeerIp(ctx, it.first)
                 return it
             }
         }
@@ -532,7 +574,7 @@ object LocalLanSync {
             try {
                 val peer = findPeer(ctx)
                 if (peer == null) {
-                    onDone(false, "Aynı Wi-Fi/Hotspot'ta cihaz bulunamadı. Diğer cihazda PulseCapsule servisinin açık olduğundan emin olun veya IP'sini girin.")
+                    onDone(false, "Aynı Wi-Fi/Hotspot'ta cihaz bulunamadı. Diğer cihazda Pulse servisinin açık olduğundan emin olun veya IP'sini girin.")
                     return@Thread
                 }
                 val (peerIp, peerName) = peer

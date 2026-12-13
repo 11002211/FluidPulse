@@ -61,6 +61,7 @@ object CapsulePrefs {
     const val KEY_TIMELINE_JSON = "timeline_json"
     const val KEY_DRAG_MODE = "drag_position_mode"
     const val KEY_MANUAL_PEER_IP = "manual_peer_ip"
+    const val KEY_LAST_VERIFIED_PEER_IP = "last_verified_peer_ip"
     const val KEY_LAN_PAIR_KEY = "lan_pair_key"
     const val KEY_LAN_ALLOW_REMOTE = "lan_allow_remote"
     const val KEY_LAN_ALLOW_FILES = "lan_allow_files"
@@ -258,6 +259,8 @@ object CapsulePrefs {
     fun isDragMode(ctx: Context) = safeBool(ctx, KEY_DRAG_MODE, false)
     fun getManualPeerIp(ctx: Context) = safeStr(ctx, KEY_MANUAL_PEER_IP, "").trim()
     fun setManualPeerIp(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_MANUAL_PEER_IP, v.trim()).apply()
+    fun getLastVerifiedPeerIp(ctx: Context): String = safeStr(ctx, KEY_LAST_VERIFIED_PEER_IP, "").trim()
+    fun setLastVerifiedPeerIp(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_LAST_VERIFIED_PEER_IP, v.trim()).apply()
     fun setDragMode(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_DRAG_MODE, v).apply()
 
     fun getWhitelistPkgs(ctx: Context) = safeStr(ctx, KEY_WHITELIST_PKGS, "")
@@ -315,7 +318,7 @@ object CapsulePrefs {
     fun exportAllToJson(ctx: Context): String {
         val obj = JSONObject()
         for ((k, v) in prefs(ctx).all) {
-            if (k == KEY_TIMELINE_JSON || k == KEY_MUTED_MAP) continue
+            if (k == KEY_TIMELINE_JSON || k == KEY_MUTED_MAP || k == KEY_DEVICE_UUID || k == KEY_RUNNING) continue
             obj.put(k, v)
         }
         return obj.toString(2)
@@ -328,6 +331,7 @@ object CapsulePrefs {
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
+                if (k == KEY_DEVICE_UUID || k == KEY_RUNNING) continue
                 when (val v = obj.get(k)) {
                     is Boolean -> ed.putBoolean(k, v)
                     is Int -> ed.putInt(k, v)

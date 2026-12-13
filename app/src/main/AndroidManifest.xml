@@ -3,7 +3,7 @@
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -104,7 +104,7 @@
         <activity
             android:name=".ShareTransferActivity"
             android:exported="true"
-            android:label="PulseCapsule ile Gönder"
+            android:label="Pulse ile Gönder"
             android:theme="@style/Theme.PulseCapsule.Dialog">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -117,12 +117,12 @@
             android:name=".CapsuleService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".CapsuleNotificationListener"
             android:exported="true"
-            android:label="PulseCapsule Medya &amp; Bildirim"
+            android:label="Pulse Medya &amp; Bildirim"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -133,7 +133,7 @@
             android:name=".CapsuleTileService"
             android:exported="true"
             android:icon="@drawable/ic_vec_capsule"
-            android:label="PulseCapsule"
+            android:label="Pulse"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -152,7 +152,7 @@
         <receiver
             android:name=".CapsuleWidgetProvider"
             android:exported="true"
-            android:label="PulseCapsule Çift Cihaz Pil">
+            android:label="Pulse Çift Cihaz Pil">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.pulsecapsule.oppo.WIDGET_SYNC" />

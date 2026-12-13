@@ -41,6 +41,10 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -48,6 +52,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
@@ -68,6 +73,34 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var switchMainService: SwitchMaterial
     private lateinit var tvHealthBadge: TextView
+
+    private val dbExecutor = Executors.newSingleThreadExecutor()
+    private val exportBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { os ->
+                os.write(CapsulePrefs.exportAllToJson(this).toByteArray(Charsets.UTF_8))
+            }
+            Toast.makeText(this, "Yedek seçilen konuma kaydedildi", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Yedek hatası: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+    private val importBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val jsonStr = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (jsonStr.isNotEmpty() && CapsulePrefs.importAllFromJson(this, jsonStr)) {
+                refreshSettingsWidgets()
+                applyInAppTheme()
+                Toast.makeText(this, "Ayarlar yedekten geri yüklendi!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Geçersiz yedek dosyası", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Geri yükleme hatası: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private var activeTabIndex = 0
     private var initFailed = false
@@ -127,6 +160,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private val notifPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refreshHealthBadge()
+        if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, "Bildirim izni verilmediği için servis bildirimi sistem görev yöneticisinde görünebilir.", Toast.LENGTH_LONG).show()
+        }
+        if (permWizardStep == 3) {
+            permWizardStep = -1
+            Toast.makeText(this, "✅ Tüm izinler kontrol edildi!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val filePickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             Toast.makeText(this, "Dosya Wi-Fi üzerinden gönderiliyor...", Toast.LENGTH_SHORT).show()
@@ -139,7 +183,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
             setContentView(R.layout.activity_main)
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+            findViewById<View>(R.id.rootMainBg)?.let { root ->
+                ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+                    val bars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or
+                            WindowInsetsCompat.Type.displayCutout() or
+                            WindowInsetsCompat.Type.ime()
+                    )
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    insets
+                }
+            }
 
             db = BatteryLogDb(this)
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -206,6 +266,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         CapsuleStateBus.notifyChanged(triggerReveal = false)
         if (initFailed) return
         stopSensors()
+    }
+
+    override fun onDestroy() {
+        dbExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun bindViews() {
@@ -414,33 +479,38 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<TextView>(R.id.tvBatteryMetricsLine).text =
             "Sıcaklık: ${String.format(Locale.US, "%.1f°C", tempTenths / 10.0)} • Voltaj: ${String.format(Locale.US, "%.2fV", voltMv / 1000.0)} • Akım: ${if (chg) "+" else "-"}${abs(curMa)} mA"
 
-        val report = db.buildHealthReport(pct, chg, tempTenths, watt)
-        findViewById<TextView>(R.id.tvHealthScoreLine).text =
-            if (report.efficiencyScore > 0) "Termal/Güç İndeksi (Tahmini): ${report.efficiencyScore}/100 (${report.efficiencyLabel}) • ${report.estTimeText}" else "${report.efficiencyLabel} • ${report.estTimeText}"
-        findViewById<TextView>(R.id.tvHabitInsight).text = report.habitInsight
-
-        val localEv = db.getRecentEvents(40)
-        val remoteEv = db.getRemoteEvents(40)
-        findViewById<BatteryChartView>(R.id.batteryChartView).setEventSeries(
-            localEv,
-            remoteEv,
-            chg
-        )
-
-        if (!showSessionsMode) {
+        val sessionsMode = showSessionsMode
+        if (!sessionsMode) {
             findViewById<TextView>(R.id.tvCol1).text = "Saat"
             findViewById<TextView>(R.id.tvCol2).text = "Durum"
             findViewById<TextView>(R.id.tvCol3).text = "Seviye"
             findViewById<TextView>(R.id.tvCol4).text = "Isı"
             findViewById<TextView>(R.id.tvCol5).text = "Güç"
-            statsAdapter.submitList(BatteryRowAdapter.fromEvents(db.getRecentEvents(60)))
         } else {
             findViewById<TextView>(R.id.tvCol1).text = "Başlangıç"
             findViewById<TextView>(R.id.tvCol2).text = "Kaynak"
             findViewById<TextView>(R.id.tvCol3).text = "Artış"
             findViewById<TextView>(R.id.tvCol4).text = "Maks"
             findViewById<TextView>(R.id.tvCol5).text = "Ort. Güç"
-            statsAdapter.submitList(BatteryRowAdapter.fromSessions(db.getRecentSessions(60)))
+        }
+
+        dbExecutor.execute {
+            val report = db.buildHealthReport(pct, chg, tempTenths, watt)
+            val localEv = db.getRecentEvents(40)
+            val remoteEv = db.getRemoteEvents(40)
+            val rows = if (!sessionsMode) {
+                BatteryRowAdapter.fromEvents(db.getRecentEvents(60))
+            } else {
+                BatteryRowAdapter.fromSessions(db.getRecentSessions(60))
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                findViewById<TextView>(R.id.tvHealthScoreLine).text =
+                    if (report.efficiencyScore > 0) "Termal/Güç İndeksi (Tahmini): ${report.efficiencyScore}/100 (${report.efficiencyLabel}) • ${report.estTimeText}" else "${report.efficiencyLabel} • ${report.estTimeText}"
+                findViewById<TextView>(R.id.tvHabitInsight).text = report.habitInsight
+                findViewById<BatteryChartView>(R.id.batteryChartView).setEventSeries(localEv, remoteEv, chg)
+                statsAdapter.submitList(rows)
+            }
         }
 
         val tl = CapsulePrefs.getTimeline(this)
@@ -537,20 +607,32 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun refreshDevicesDashboard() {
         val myIp = SafeSystemBridge.getLocalIpv4().ifEmpty { "IP Yok" }
-        findViewById<TextView>(R.id.tvLocalDeviceName).text = "${LocalLanSync.deviceDisplayName()} • $myIp"
+        val lanStatus = when {
+            !CapsulePrefs.isLanSyncEnabled(this) -> "LAN Kapalı"
+            LocalLanSync.lastServerError != null -> "LAN Hatası: ${LocalLanSync.lastServerError}"
+            LocalLanSync.isServerBound -> "LAN Aktif"
+            else -> "LAN Beklemede"
+        }
+        findViewById<TextView>(R.id.tvLocalDeviceName).text = "${LocalLanSync.deviceDisplayName()} • $myIp ($lanStatus)"
         val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val lvl = bat?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val tmp = (bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
         val curMa = SafeSystemBridge.readBatteryCurrentMa(this)
         findViewById<TextView>(R.id.tvLocalDeviceSummary).text = "Pil: %$lvl • ${String.format(Locale.US, "%.1f°C", tmp)} • ${abs(curMa)} mA"
 
-        val rem = db.getRemoteSummary()
-        if (rem != null) {
-            findViewById<TextView>(R.id.tvRemoteDeviceName).text = rem.deviceName
-            val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-            findViewById<TextView>(R.id.tvRemoteDeviceSummary).text =
-                "Pil: %${rem.level}${if (rem.isCharging) " ⚡" else ""} • ${String.format(Locale.US, "%.1f°C", rem.tempTenths / 10.0)} • Son: ${sdf.format(Date(rem.lastSyncTs))}"
-            remoteAdapter.submitList(BatteryRowAdapter.fromEvents(db.getRemoteEvents(60)))
+        dbExecutor.execute {
+            val rem = db.getRemoteSummary()
+            val remRows = if (rem != null) BatteryRowAdapter.fromEvents(db.getRemoteEvents(60)) else emptyList()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (rem != null) {
+                    findViewById<TextView>(R.id.tvRemoteDeviceName).text = rem.deviceName
+                    val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                    findViewById<TextView>(R.id.tvRemoteDeviceSummary).text =
+                        "Pil: %${rem.level}${if (rem.isCharging) " ⚡" else ""} • ${String.format(Locale.US, "%.1f°C", rem.tempTenths / 10.0)} • Son: ${sdf.format(Date(rem.lastSyncTs))}"
+                    remoteAdapter.submitList(remRows)
+                }
+            }
         }
     }
 
@@ -854,29 +936,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<Button>(R.id.btnIconDualSync).setOnClickListener { applyAppIcon(2) }
         findViewById<Button>(R.id.btnIconMinimal).setOnClickListener { applyAppIcon(3) }
 
-        // JSON Yedekleme & Gizli APK Gönderimi
+        // JSON Yedekleme (SAF) & APK Gönderimi
         findViewById<Button>(R.id.btnExportBackup).setOnClickListener {
-            try {
-                val out = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PulseCapsule_Backup.json")
-                out.writeText(CapsulePrefs.exportAllToJson(this))
-                Toast.makeText(this, "Yedek kaydedildi: Download/PulseCapsule_Backup.json", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Yedek hatası: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
+            exportBackupLauncher.launch("Pulse_v4_Backup.json")
         }
         findViewById<Button>(R.id.btnImportBackup).setOnClickListener {
-            try {
-                val f = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "PulseCapsule_Backup.json")
-                if (!f.exists()) {
-                    Toast.makeText(this, "Download/PulseCapsule_Backup.json bulunamadı", Toast.LENGTH_SHORT).show()
-                } else if (CapsulePrefs.importAllFromJson(this, f.readText())) {
-                    refreshSettingsWidgets()
-                    applyInAppTheme()
-                    Toast.makeText(this, "Ayarlar yedekten geri yüklendi!", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this, "Geri yükleme hatası: ${e.message}", Toast.LENGTH_SHORT).show()
-            }
+            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
         findViewById<Button>(R.id.btnSendSelfApk).setOnClickListener {
             Toast.makeText(this, "APK diğer cihaza gönderiliyor...", Toast.LENGTH_SHORT).show()
@@ -1032,7 +1097,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val banner = findViewById<TextView>(R.id.tvTourBanner)
         if (!CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)) {
             cancelShowcaseTour(restore = false)
-            Toast.makeText(this, "Önce sağ üstten PulseCapsule servisini açın", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Önce sağ üstten Pulse servisini açın", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -1107,7 +1172,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 CapsuleStateBus.notifyChanged(true)
             },
             "6/7 İndirme + Ağ Hızı Kapsülü" to {
-                CapsuleStateBus.downloadTitle = "PulseCapsule_v3.1.apk"
+                CapsuleStateBus.downloadTitle = "Pulse_v4.0.apk"
                 CapsuleStateBus.downloadProgress = 74
                 CapsuleStateBus.downloadExpiresAt = System.currentTimeMillis() + 3200L
                 CapsuleStateBus.notifyChanged(true)
@@ -1143,6 +1208,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!isNotificationListenerEnabled()) missing++
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!pm.isIgnoringBatteryOptimizations(packageName)) missing++
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing++
+        }
 
         if (missing == 0) {
             tvHealthBadge.text = "Sorunsuz"
@@ -1186,10 +1256,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     Toast.makeText(this, "Adım 3/3: Pil Kısıtlamasını Kaldırın", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
                 } else {
-                    permWizardStep = -1
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                         requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 701)
                     }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permWizardStep = 3
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        permWizardStep = -1
+                        Toast.makeText(this, "✅ Tüm izinler tamamlandı!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            3 -> {
+                permWizardStep = -1
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
                     Toast.makeText(this, "✅ Tüm izinler tamamlandı!", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -1251,7 +1338,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         """.trimIndent()
 
         AlertDialog.Builder(this)
-            .setTitle("PulseCapsule Kullanım Kılavuzu")
+            .setTitle("Pulse v4 Kullanım Kılavuzu")
             .setMessage(guideText)
             .setPositiveButton("Anladım", null)
             .show()

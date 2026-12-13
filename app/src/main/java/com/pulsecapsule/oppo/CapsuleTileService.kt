@@ -41,9 +41,9 @@ class CapsuleTileService : TileService() {
         val running = hasOverlay && CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)
         t.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = when {
-            !hasOverlay -> "PulseCapsule (İzin Gerekli)"
-            running -> "PulseCapsule Açık"
-            else -> "PulseCapsule Kapalı"
+            !hasOverlay -> "Pulse (İzin Gerekli)"
+            running -> "Pulse Açık"
+            else -> "Pulse Kapalı"
         }
         t.updateTile()
     }

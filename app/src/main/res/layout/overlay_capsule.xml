@@ -16,7 +16,7 @@
 
     <LinearLayout
         android:id="@+id/layoutDot"
-        android:contentDescription="PulseCapsule nokta görünümü. Açmak için dokunun"
+        android:contentDescription="Pulse nokta görünümü. Açmak için dokunun"
         android:layout_width="wrap_content"
         android:layout_height="38dp"
         android:minWidth="64dp"
@@ -49,7 +49,7 @@
 
         <LinearLayout
             android:id="@+id/layoutMini"
-            android:contentDescription="PulseCapsule durum kapsülü. Genişletmek veya kontrol etmek için dokunun"
+            android:contentDescription="Pulse durum kapsülü. Genişletmek veya kontrol etmek için dokunun"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="172dp"
@@ -109,7 +109,7 @@
                         android:marqueeRepeatLimit="marquee_forever"
                         android:scrollHorizontally="true"
                         android:singleLine="true"
-                        android:text="PulseCapsule"
+                        android:text="Pulse"
                         android:textColor="#F8FAFC"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />

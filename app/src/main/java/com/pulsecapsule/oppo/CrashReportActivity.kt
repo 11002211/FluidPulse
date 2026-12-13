@@ -23,7 +23,7 @@ class CrashReportActivity : AppCompatActivity() {
             setPadding(36, 48, 36, 36)
         }
         val title = TextView(this).apply {
-            text = "PulseCapsule Hata Yakalayıcı"
+            text = "Pulse Hata Yakalayıcı"
             setTextColor(Color.parseColor("#EF4444"))
             textSize = 18f
         }
