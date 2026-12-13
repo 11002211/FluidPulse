@@ -21,7 +21,6 @@ class PulseCoreUnitTest {
         val rows = BatteryRowAdapter.fromEvents(
             listOf(
                 BatteryEventRow(
-                    id = 1L,
                     timestamp = 1_700_000_000_000L,
                     level = 85,
                     isCharging = true,
@@ -43,7 +42,6 @@ class PulseCoreUnitTest {
         val rows = BatteryRowAdapter.fromSessions(
             listOf(
                 ChargeSessionRow(
-                    id = 2L,
                     startTs = 1_700_000_000_000L,
                     endTs = 1_700_000_600_000L,
                     startLevel = 40,
