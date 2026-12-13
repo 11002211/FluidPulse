@@ -302,7 +302,7 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             val drainPerHour = if (disEvents.size >= 4) {
                 val first = disEvents.last()
                 val last = disEvents.first()
-                val hrs = ((last.ts - first.ts) / 3_600_000.0).coerceAtLeast(0.2)
+                val hrs = ((last.timestamp - first.timestamp) / 3_600_000.0).coerceAtLeast(0.2)
                 (abs(first.level - last.level) / hrs).coerceIn(4.0, 25.0)
             } else 10.5
             val hrsLeft = currentPct / drainPerHour
