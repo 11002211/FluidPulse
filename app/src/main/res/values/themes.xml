@@ -9,6 +9,18 @@
         <item name="android:windowBackground">#0E1116</item>
     </style>
 
+    <style name="Theme.PulseCapsule.FullScreen" parent="Theme.PulseCapsule">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+
+    <style name="Theme.PulseCapsule.Dialog" parent="Theme.MaterialComponents.DayNight.Dialog">
+        <item name="colorPrimary">#22C55E</item>
+        <item name="android:windowBackground">#13171E</item>
+    </style>
+
     <style name="ShapeAppearanceOverlay.PulseCapsule.MiniArt" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">8dp</item>

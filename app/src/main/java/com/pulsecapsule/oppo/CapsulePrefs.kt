@@ -2,6 +2,9 @@ package com.pulsecapsule.oppo
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 object CapsulePrefs {
     private const val PREF_NAME = "pulse_capsule_prefs"
@@ -11,6 +14,8 @@ object CapsulePrefs {
     const val KEY_CANCEL_SYS_NOTIF = "cancel_sys_notif"
     const val KEY_PREVIEW_TOUCH = "preview_touch_zone"
     const val KEY_GLASS_STYLE = "glass_style"
+    const val KEY_LIQUID_GLASS = "liquid_glass"
+    const val KEY_EXP_ANIM = "experimental_anim"
     const val KEY_VOLUME_CAPSULE = "volume_capsule"
     const val KEY_NET_SPEED = "net_speed"
     const val KEY_LAN_SYNC = "lan_sync_enabled"
@@ -22,56 +27,281 @@ object CapsulePrefs {
     const val KEY_VIP_KEYWORDS = "vip_keywords"
     const val KEY_POS_X = "pos_x"
     const val KEY_POS_Y = "pos_y"
+    const val KEY_POS_X_LAND = "pos_x_land"
+    const val KEY_POS_Y_LAND = "pos_y_land"
     const val KEY_CAP_WIDTH = "cap_width_dp"
+    const val KEY_CAP_OPACITY = "cap_opacity"
+    const val KEY_CAP_CORNER = "cap_corner_dp"
+    const val KEY_CAP_BORDER_W = "cap_border_w"
+    const val KEY_CAP_TEXT_SCALE = "cap_text_scale"
+    const val KEY_THEME_ID = "theme_id"
+    const val KEY_ICON_STYLE = "icon_style"
+    const val KEY_HAPTIC = "haptic_enabled"
+    const val KEY_FOCUS_MODE = "focus_mode"
+    const val KEY_CINEMA_HIDE = "cinema_hide"
+    const val KEY_PASS_THROUGH = "status_pass_through"
+    const val KEY_IDLE_MODE = "idle_mode"
+    const val KEY_EQ_STYLE = "eq_style"
+    const val KEY_NIGHT_AMOLED = "night_amoled"
+    const val KEY_TRACK_BEHAVIOR = "track_behavior"
+    const val KEY_DOUBLE_TAP = "double_tap_action"
+    const val KEY_TOOL_1 = "tool_slot_1"
+    const val KEY_TOOL_2 = "tool_slot_2"
+    const val KEY_TOOL_3 = "tool_slot_3"
+    const val KEY_SMART_OTP = "smart_otp_enabled"
+    const val KEY_PRIVACY_MASK = "privacy_mask"
+    const val KEY_BT_AUTO_VOL = "bt_auto_vol"
+    const val KEY_BT_VOL_PCT = "bt_vol_pct"
+    const val KEY_BOOT_AUTO = "boot_auto_start"
+    const val KEY_WHITELIST_PKGS = "whitelist_pkgs"
+    const val KEY_MUTED_MAP = "muted_pkgs_json"
+    const val KEY_DEVICE_UUID = "device_uuid"
+    const val KEY_FIRST_WIZARD_DONE = "first_wizard_done"
+    const val KEY_PROFILE_IS_TABLET = "profile_is_tablet"
+    const val KEY_TIMELINE_JSON = "timeline_json"
+    const val KEY_DRAG_MODE = "drag_position_mode"
 
     fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    fun isShowNotifs(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_NOTIFS, true)
+    fun getDeviceUuid(ctx: Context): String {
+        val p = prefs(ctx)
+        var id = p.getString(KEY_DEVICE_UUID, null)
+        if (id.isNullOrEmpty()) {
+            id = UUID.randomUUID().toString().take(12)
+            p.edit().putString(KEY_DEVICE_UUID, id).apply()
+        }
+        return id
+    }
+
+    fun isShowNotifs(ctx: Context) = prefs(ctx).getBoolean(KEY_SHOW_NOTIFS, true)
     fun setShowNotifs(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_NOTIFS, v).apply()
 
-    fun isCancelSysNotif(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_CANCEL_SYS_NOTIF, false)
+    fun isCancelSysNotif(ctx: Context) = prefs(ctx).getBoolean(KEY_CANCEL_SYS_NOTIF, false)
     fun setCancelSysNotif(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_CANCEL_SYS_NOTIF, v).apply()
 
-    fun isPreviewTouch(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_PREVIEW_TOUCH, false)
+    fun isPreviewTouch(ctx: Context) = prefs(ctx).getBoolean(KEY_PREVIEW_TOUCH, false)
     fun setPreviewTouch(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_PREVIEW_TOUCH, v).apply()
 
-    fun isGlassStyle(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_GLASS_STYLE, true)
+    fun isGlassStyle(ctx: Context) = prefs(ctx).getBoolean(KEY_GLASS_STYLE, true)
     fun setGlassStyle(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_GLASS_STYLE, v).apply()
 
-    fun isVolumeCapsule(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_VOLUME_CAPSULE, true)
+    fun isLiquidGlass(ctx: Context) = prefs(ctx).getBoolean(KEY_LIQUID_GLASS, true)
+    fun setLiquidGlass(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LIQUID_GLASS, v).apply()
+
+    fun isExperimentalAnim(ctx: Context): Boolean {
+        val def = ctx.resources.configuration.smallestScreenWidthDp >= 600
+        return prefs(ctx).getBoolean(KEY_EXP_ANIM, def)
+    }
+    fun setExperimentalAnim(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_EXP_ANIM, v).apply()
+
+    fun isVolumeCapsule(ctx: Context) = prefs(ctx).getBoolean(KEY_VOLUME_CAPSULE, true)
     fun setVolumeCapsule(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_VOLUME_CAPSULE, v).apply()
 
-    fun isNetSpeed(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_NET_SPEED, true)
+    fun isNetSpeed(ctx: Context) = prefs(ctx).getBoolean(KEY_NET_SPEED, true)
     fun setNetSpeed(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_NET_SPEED, v).apply()
 
-    fun isLanSyncEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LAN_SYNC, true)
+    fun isLanSyncEnabled(ctx: Context) = prefs(ctx).getBoolean(KEY_LAN_SYNC, true)
     fun setLanSyncEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_SYNC, v).apply()
 
-    fun getAutoHideSec(ctx: Context): Int = prefs(ctx).getInt(KEY_AUTO_HIDE_SEC, 5)
+    fun getAutoHideSec(ctx: Context) = prefs(ctx).getInt(KEY_AUTO_HIDE_SEC, 5)
     fun setAutoHideSec(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_AUTO_HIDE_SEC, v).apply()
 
-    fun getAnimSpeed(ctx: Context): Int = prefs(ctx).getInt(KEY_ANIM_SPEED, 1)
+    fun getAnimSpeed(ctx: Context) = prefs(ctx).getInt(KEY_ANIM_SPEED, 1)
     fun setAnimSpeed(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_ANIM_SPEED, v).apply()
 
-    fun getGlowLevel(ctx: Context): Int = prefs(ctx).getInt(KEY_GLOW_LEVEL, 2)
+    fun getGlowLevel(ctx: Context) = prefs(ctx).getInt(KEY_GLOW_LEVEL, 2)
     fun setGlowLevel(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_GLOW_LEVEL, v).apply()
 
-    fun getDotLongAction(ctx: Context): Int = prefs(ctx).getInt(KEY_DOT_LONG_ACTION, 0)
+    fun getDotLongAction(ctx: Context) = prefs(ctx).getInt(KEY_DOT_LONG_ACTION, 0)
     fun setDotLongAction(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_DOT_LONG_ACTION, v).apply()
 
-    fun getChargeTargetPct(ctx: Context): Int = prefs(ctx).getInt(KEY_CHARGE_TARGET, 90)
+    fun getChargeTargetPct(ctx: Context) = prefs(ctx).getInt(KEY_CHARGE_TARGET, 85)
     fun setChargeTargetPct(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CHARGE_TARGET, v).apply()
 
-    fun getVipKeywords(ctx: Context): String = prefs(ctx).getString(KEY_VIP_KEYWORDS, "") ?: ""
+    fun getVipKeywords(ctx: Context) = prefs(ctx).getString(KEY_VIP_KEYWORDS, "") ?: ""
     fun setVipKeywords(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_VIP_KEYWORDS, v).apply()
 
-    fun getPosX(ctx: Context): Int = prefs(ctx).getInt(KEY_POS_X, 16)
-    fun setPosX(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_POS_X, v).apply()
+    fun getPosX(ctx: Context, landscape: Boolean = false): Int {
+        val k = if (landscape) KEY_POS_X_LAND else KEY_POS_X
+        val def = if (landscape) (ctx.resources.displayMetrics.widthPixels / 2 - 220).coerceAtLeast(16) else 16
+        return prefs(ctx).getInt(k, def)
+    }
+    fun setPosX(ctx: Context, v: Int, landscape: Boolean = false) {
+        val k = if (landscape) KEY_POS_X_LAND else KEY_POS_X
+        prefs(ctx).edit().putInt(k, v.coerceAtLeast(0)).apply()
+    }
 
-    fun getPosY(ctx: Context): Int = prefs(ctx).getInt(KEY_POS_Y, 6)
-    fun setPosY(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_POS_Y, v).apply()
+    fun getPosY(ctx: Context, landscape: Boolean = false): Int {
+        val k = if (landscape) KEY_POS_Y_LAND else KEY_POS_Y
+        return prefs(ctx).getInt(k, 8)
+    }
+    fun setPosY(ctx: Context, v: Int, landscape: Boolean = false) {
+        val k = if (landscape) KEY_POS_Y_LAND else KEY_POS_Y
+        prefs(ctx).edit().putInt(k, v.coerceAtLeast(0)).apply()
+    }
 
-    fun getCapWidthDp(ctx: Context): Int = prefs(ctx).getInt(KEY_CAP_WIDTH, 185)
+    fun getCapWidthDp(ctx: Context): Int {
+        val def = if (ctx.resources.configuration.smallestScreenWidthDp >= 600) 248 else 192
+        return prefs(ctx).getInt(KEY_CAP_WIDTH, def)
+    }
     fun setCapWidthDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_WIDTH, v).apply()
+
+    fun getCapOpacity(ctx: Context) = prefs(ctx).getInt(KEY_CAP_OPACITY, 86).coerceIn(35, 100)
+    fun setCapOpacity(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_OPACITY, v).apply()
+
+    fun getCapCornerDp(ctx: Context) = prefs(ctx).getInt(KEY_CAP_CORNER, 24).coerceIn(12, 34)
+    fun setCapCornerDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_CORNER, v).apply()
+
+    fun getCapBorderWidthDp(ctx: Context) = prefs(ctx).getInt(KEY_CAP_BORDER_W, 2).coerceIn(1, 4)
+    fun setCapBorderWidthDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_BORDER_W, v).apply()
+
+    fun getCapTextScale(ctx: Context) = prefs(ctx).getInt(KEY_CAP_TEXT_SCALE, 100).coerceIn(85, 120)
+    fun setCapTextScale(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_TEXT_SCALE, v).apply()
+
+    fun getThemeId(ctx: Context) = prefs(ctx).getInt(KEY_THEME_ID, 0)
+    fun setThemeId(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_THEME_ID, v).apply()
+
+    fun getIconStyle(ctx: Context) = prefs(ctx).getInt(KEY_ICON_STYLE, 0)
+    fun setIconStyle(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_ICON_STYLE, v).apply()
+
+    fun isHapticEnabled(ctx: Context) = prefs(ctx).getBoolean(KEY_HAPTIC, true)
+    fun setHapticEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_HAPTIC, v).apply()
+
+    fun isFocusMode(ctx: Context) = prefs(ctx).getBoolean(KEY_FOCUS_MODE, false)
+    fun setFocusMode(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_FOCUS_MODE, v).apply()
+
+    fun isCinemaHide(ctx: Context) = prefs(ctx).getBoolean(KEY_CINEMA_HIDE, true)
+    fun setCinemaHide(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_CINEMA_HIDE, v).apply()
+
+    fun isStatusPassThrough(ctx: Context) = prefs(ctx).getBoolean(KEY_PASS_THROUGH, false)
+    fun setStatusPassThrough(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_PASS_THROUGH, v).apply()
+
+    fun getIdleMode(ctx: Context) = prefs(ctx).getInt(KEY_IDLE_MODE, 0)
+    fun setIdleMode(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_IDLE_MODE, v).apply()
+
+    fun getEqStyle(ctx: Context) = prefs(ctx).getInt(KEY_EQ_STYLE, 0)
+    fun setEqStyle(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_EQ_STYLE, v).apply()
+
+    fun isNightAmoled(ctx: Context) = prefs(ctx).getBoolean(KEY_NIGHT_AMOLED, false)
+    fun setNightAmoled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_NIGHT_AMOLED, v).apply()
+
+    fun getTrackBehavior(ctx: Context) = prefs(ctx).getInt(KEY_TRACK_BEHAVIOR, 0)
+    fun setTrackBehavior(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_TRACK_BEHAVIOR, v).apply()
+
+    fun getDoubleTapAction(ctx: Context) = prefs(ctx).getInt(KEY_DOUBLE_TAP, 0)
+    fun setDoubleTapAction(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_DOUBLE_TAP, v).apply()
+
+    // Tool slots: 0=Fener, 1=Sessiz, 2=Pomodoro, 3=Pano Gönder, 4=Eşitle, 5=Çaldır, 6=Odak
+    fun getToolSlot(ctx: Context, slot: Int): Int {
+        val isTab = ctx.resources.configuration.smallestScreenWidthDp >= 600
+        return when (slot) {
+            1 -> prefs(ctx).getInt(KEY_TOOL_1, if (isTab) 6 else 0)
+            2 -> prefs(ctx).getInt(KEY_TOOL_2, if (isTab) 3 else 1)
+            else -> prefs(ctx).getInt(KEY_TOOL_3, 2)
+        }
+    }
+    fun setToolSlot(ctx: Context, slot: Int, valId: Int) {
+        val k = when (slot) {
+            1 -> KEY_TOOL_1
+            2 -> KEY_TOOL_2
+            else -> KEY_TOOL_3
+        }
+        prefs(ctx).edit().putInt(k, valId).apply()
+    }
+
+    fun isSmartOtpEnabled(ctx: Context) = prefs(ctx).getBoolean(KEY_SMART_OTP, false)
+    fun setSmartOtpEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_SMART_OTP, v).apply()
+
+    fun isPrivacyMask(ctx: Context) = prefs(ctx).getBoolean(KEY_PRIVACY_MASK, false)
+    fun setPrivacyMask(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_PRIVACY_MASK, v).apply()
+
+    fun isBtAutoVol(ctx: Context) = prefs(ctx).getBoolean(KEY_BT_AUTO_VOL, false)
+    fun setBtAutoVol(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_BT_AUTO_VOL, v).apply()
+
+    fun getBtVolPct(ctx: Context) = prefs(ctx).getInt(KEY_BT_VOL_PCT, 45)
+    fun setBtVolPct(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_BT_VOL_PCT, v).apply()
+
+    fun isBootAutoStart(ctx: Context) = prefs(ctx).getBoolean(KEY_BOOT_AUTO, false)
+    fun setBootAutoStart(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_BOOT_AUTO, v).apply()
+
+    fun isDragMode(ctx: Context) = prefs(ctx).getBoolean(KEY_DRAG_MODE, false)
+    fun setDragMode(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_DRAG_MODE, v).apply()
+
+    fun getWhitelistPkgs(ctx: Context) = prefs(ctx).getString(KEY_WHITELIST_PKGS, "") ?: ""
+    fun setWhitelistPkgs(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_WHITELIST_PKGS, v).apply()
+
+    fun mutePackage30Min(ctx: Context, pkg: String) {
+        try {
+            val obj = JSONObject(prefs(ctx).getString(KEY_MUTED_MAP, "{}") ?: "{}")
+            obj.put(pkg, System.currentTimeMillis() + 30 * 60_000L)
+            prefs(ctx).edit().putString(KEY_MUTED_MAP, obj.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    fun isPackageMuted(ctx: Context, pkg: String): Boolean {
+        return try {
+            val obj = JSONObject(prefs(ctx).getString(KEY_MUTED_MAP, "{}") ?: "{}")
+            val until = obj.optLong(pkg, 0L)
+            until > System.currentTimeMillis()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun appendTimeline(ctx: Context, tag: String, detail: String) {
+        try {
+            val arr = JSONArray(prefs(ctx).getString(KEY_TIMELINE_JSON, "[]") ?: "[]")
+            val next = JSONArray()
+            next.put(JSONObject().apply {
+                put("ts", System.currentTimeMillis())
+                put("tag", tag)
+                put("detail", detail)
+            })
+            val limit = minOf(arr.length(), 9)
+            for (i in 0 until limit) next.put(arr.get(i))
+            prefs(ctx).edit().putString(KEY_TIMELINE_JSON, next.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    fun getTimeline(ctx: Context): List<Triple<Long, String, String>> {
+        val out = mutableListOf<Triple<Long, String, String>>()
+        try {
+            val arr = JSONArray(prefs(ctx).getString(KEY_TIMELINE_JSON, "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(Triple(o.optLong("ts", 0L), o.optString("tag", ""), o.optString("detail", "")))
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun exportAllToJson(ctx: Context): String {
+        val obj = JSONObject()
+        for ((k, v) in prefs(ctx).all) {
+            if (k == KEY_TIMELINE_JSON || k == KEY_MUTED_MAP) continue
+            obj.put(k, v)
+        }
+        return obj.toString(2)
+    }
+
+    fun importAllFromJson(ctx: Context, jsonStr: String): Boolean {
+        return try {
+            val obj = JSONObject(jsonStr)
+            val ed = prefs(ctx).edit()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                when (val v = obj.get(k)) {
+                    is Boolean -> ed.putBoolean(k, v)
+                    is Int -> ed.putInt(k, v)
+                    is String -> ed.putString(k, v)
+                }
+            }
+            ed.apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 }
