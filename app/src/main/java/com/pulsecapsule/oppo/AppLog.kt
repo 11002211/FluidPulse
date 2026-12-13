@@ -32,8 +32,7 @@ object AppLog {
 
     fun dumpRecent(): String {
         synchronized(lock) {
-            return if (ring.isEmpty()) "Hata kaydı yok." else ring.joinToString("
-")
+            return if (ring.isEmpty()) "Hata kaydı yok." else ring.joinToString("\n")
         }
     }
 }
