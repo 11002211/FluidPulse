@@ -15,7 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 class CrashReportActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val trace = intent?.getStringExtra("trace") ?: "Hata detayı bulunamadı."
+        val trace = (intent?.getStringExtra("trace") ?: "Hata detayı bulunamadı.").take(12000)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

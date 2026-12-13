@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         } catch (t: Throwable) {
             initFailed = true
-            val trace = android.util.Log.getStackTraceString(t)
+            val trace = android.util.Log.getStackTraceString(t).take(12000)
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(Color.parseColor("#0E1116"))

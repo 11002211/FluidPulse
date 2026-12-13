@@ -66,7 +66,7 @@ object CapsulePrefs {
 
     private fun safeBool(ctx: Context, key: String, def: Boolean): Boolean {
         return try {
-            safeBool(ctx, key, def)
+            prefs(ctx).getBoolean(key, def)
         } catch (_: ClassCastException) {
             prefs(ctx).edit().remove(key).apply()
             def
@@ -75,7 +75,7 @@ object CapsulePrefs {
 
     private fun safeInt(ctx: Context, key: String, def: Int): Int {
         return try {
-            safeInt(ctx, key, def)
+            prefs(ctx).getInt(key, def)
         } catch (_: ClassCastException) {
             prefs(ctx).edit().remove(key).apply()
             def
