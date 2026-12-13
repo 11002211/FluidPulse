@@ -105,23 +105,39 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        try {
+            setContentView(R.layout.activity_main)
 
-        db = BatteryLogDb(this)
-        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        hasLightSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT) != null
-        if (!hasLightSensor) lightStr = "Desteklenmiyor"
+            db = BatteryLogDb(this)
+            sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            hasLightSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT) != null
+            if (!hasLightSensor) lightStr = "Desteklenmiyor"
 
-        bindViews()
-        applyInAppTheme()
-        setupTabs()
-        setupBatteryTab()
-        setupDevicesTab()
-        setupSensorsTab()
-        setupSettingsTab()
+            bindViews()
+            applyInAppTheme()
+            setupBatteryTab()
+            setupDevicesTab()
+            setupSensorsTab()
+            setupSettingsTab()
+            setupTabs()
 
-        if (!CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_FIRST_WIZARD_DONE, false)) {
-            showFirstLaunchProfileWizard()
+            if (!CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_FIRST_WIZARD_DONE, false)) {
+                showFirstLaunchProfileWizard()
+            }
+        } catch (t: Throwable) {
+            val trace = android.util.Log.getStackTraceString(t)
+            val tv = TextView(this).apply {
+                text = "Açılış Hatası:\n$trace"
+                setTextColor(Color.parseColor("#EF4444"))
+                textSize = 11f
+                setPadding(32, 48, 32, 32)
+                setTextIsSelectable(true)
+            }
+            val sv = android.widget.ScrollView(this).apply {
+                setBackgroundColor(Color.parseColor("#0E1116"))
+                addView(tv)
+            }
+            setContentView(sv)
         }
     }
 
