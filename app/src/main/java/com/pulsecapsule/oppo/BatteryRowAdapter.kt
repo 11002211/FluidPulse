@@ -80,14 +80,14 @@ class BatteryRowAdapter : RecyclerView.Adapter<BatteryRowAdapter.VH>() {
         fun fromSessions(sessions: List<ChargeSessionRow>): List<UiTableRow> {
             val sdf = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
             return sessions.map { s ->
-                val durMin = ((s.endTime - s.startTime) / 60_000L).coerceAtLeast(1L)
+                val durMin = ((s.endTs - s.startTs) / 60_000L).coerceAtLeast(1L)
                 val avgStr = if (s.avgWattTenths > 0) {
                     String.format(Locale.US, "%.1fW • %ddk", s.avgWattTenths / 10f, durMin)
                 } else {
                     "${durMin} dk"
                 }
                 UiTableRow(
-                    colTime = sdf.format(Date(s.startTime)),
+                    colTime = sdf.format(Date(s.startTs)),
                     colStatus = s.plugType,
                     isPositive = true,
                     colLevel = "+%${(s.endLevel - s.startLevel).coerceAtLeast(0)}",

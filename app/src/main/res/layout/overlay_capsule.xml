@@ -49,7 +49,6 @@
             android:id="@+id/layoutMini"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:clipToOutline="true"
             android:minWidth="172dp"
             android:minHeight="40dp"
             android:orientation="vertical">

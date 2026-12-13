@@ -341,6 +341,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         tvDotIdleText = rootView.findViewById(R.id.tvDotIdleText)
         layoutMiniRow = rootView.findViewById(R.id.layoutMiniRow)
         layoutMini = rootView.findViewById(R.id.layoutMini)
+        layoutMini.clipToOutline = true
         layoutSplitBubble = rootView.findViewById(R.id.layoutSplitBubble)
         tvSplitText = rootView.findViewById(R.id.tvSplitText)
         layoutMiniEq = rootView.findViewById(R.id.layoutMiniEq)
