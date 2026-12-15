@@ -88,23 +88,45 @@ object SafeSystemBridge {
     fun dispatchMediaAction(ctx: Context, keyCode: Int) {
         var handled = false
         try {
-            CapsuleNotificationListener.refreshNow(ctx)
-            val ctrl = CapsuleStateBus.activeController
+            var ctrl = CapsuleStateBus.activeController
+            if (ctrl == null) {
+                try {
+                    val sm = ctx.applicationContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as android.media.session.MediaSessionManager
+                    val comp = android.content.ComponentName(ctx.applicationContext, CapsuleNotificationListener::class.java)
+                    val list = sm.getActiveSessions(comp)
+                    ctrl = list.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
+                    if (ctrl != null) CapsuleStateBus.activeController = ctrl
+                } catch (_: Exception) {}
+            }
             val tc = ctrl?.transportControls
-            if (tc != null) {
+            val pbState = ctrl?.playbackState?.state
+            val actions = ctrl?.playbackState?.actions ?: 0L
+            if (ctrl != null && tc != null) {
                 when (keyCode) {
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                        if (CapsuleStateBus.isPlaying) tc.pause() else tc.play()
+                        val isCurrentlyPlaying = pbState == android.media.session.PlaybackState.STATE_PLAYING ||
+                            pbState == android.media.session.PlaybackState.STATE_BUFFERING
+                        if (isCurrentlyPlaying) tc.pause() else tc.play()
                         handled = true
                     }
-                    KeyEvent.KEYCODE_MEDIA_NEXT -> { tc.skipToNext(); handled = true }
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { tc.skipToPrevious(); handled = true }
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        if (actions == 0L || (actions and android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT) != 0L) {
+                            tc.skipToNext()
+                            handled = true
+                        }
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                        if (actions == 0L || (actions and android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L) {
+                            tc.skipToPrevious()
+                            handled = true
+                        }
+                    }
                 }
                 if (!handled) {
                     val now = SystemClock.uptimeMillis()
-                    ctrl.dispatchMediaButtonEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-                    ctrl.dispatchMediaButtonEvent(KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0))
-                    handled = true
+                    val d1 = ctrl.dispatchMediaButtonEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                    val d2 = ctrl.dispatchMediaButtonEvent(KeyEvent(now, now + 15, KeyEvent.ACTION_UP, keyCode, 0))
+                    handled = d1 || d2
                 }
             }
         } catch (_: Exception) {}
@@ -114,7 +136,7 @@ object SafeSystemBridge {
                 val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 val now = SystemClock.uptimeMillis()
                 am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-                am.dispatchMediaKeyEvent(KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0))
+                am.dispatchMediaKeyEvent(KeyEvent(now, now + 15, KeyEvent.ACTION_UP, keyCode, 0))
             } catch (_: Exception) {}
         }
     }
@@ -238,6 +260,16 @@ object SafeSystemBridge {
         return Color.argb(Color.alpha(base), r, g, b)
     }
 
+    private fun boostColorVibrancy(color: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        if (hsv[1] > 0.08f) {
+            hsv[1] = (hsv[1] * 1.25f).coerceIn(0.45f, 0.96f)
+        }
+        hsv[2] = hsv[2].coerceIn(0.48f, 0.94f)
+        return Color.HSVToColor(255, hsv)
+    }
+
     fun buildCapsuleBackground(
         ctx: Context,
         colors: IntArray,
@@ -254,10 +286,10 @@ object SafeSystemBridge {
 
         val alphaTop = when {
             nightAmoled || islandId == 0 -> 248
-            isLiquid -> ((opacityPct * 165) / 100).coerceIn(32, 200)
-            else -> ((opacityPct * 240) / 100).coerceIn(60, 248)
+            isLiquid -> ((opacityPct * 208) / 100).coerceIn(68, 224)
+            else -> ((opacityPct * 244) / 100).coerceIn(90, 250)
         }
-        val alphaBot = (alphaTop * 0.84f).toInt().coerceIn(24, 248)
+        val alphaBot = (alphaTop * 0.88f).toInt().coerceIn(54, 248)
 
         var colTop = if (nightAmoled) Color.argb(alphaTop, 3, 4, 7) else Color.argb(
             alphaTop,
@@ -272,23 +304,31 @@ object SafeSystemBridge {
             Color.blue(spec.botColor)
         )
 
-        if (ambientTintColor != 0 && !nightAmoled && islandId != 0 && !spec.isLight) {
-            val ratio = if (spec.isAdaptiveAlbum) 0.24f else 0.12f
-            colTop = blendColor(colTop, ambientTintColor, ratio)
-            colBot = blendColor(colBot, ambientTintColor, ratio * 0.6f)
+        val rawAlbum = when {
+            ambientTintColor != 0 -> ambientTintColor
+            colors.isNotEmpty() -> colors.first()
+            else -> 0
+        }
+        val vibrantAlbum = if (rawAlbum != 0) boostColorVibrancy(rawAlbum) else 0
+
+        if (vibrantAlbum != 0 && !nightAmoled && islandId != 0 && !spec.isLight) {
+            val ratioTop = if (spec.isAdaptiveAlbum) 0.65f else 0.16f
+            val ratioBot = if (spec.isAdaptiveAlbum) 0.42f else 0.08f
+            colTop = blendColor(colTop, vibrantAlbum, ratioTop)
+            colBot = blendColor(colBot, vibrantAlbum, ratioBot)
         }
 
         val activeBorderCol = when {
-            spec.isAdaptiveAlbum && ambientTintColor != 0 -> ambientTintColor
-            spec.isAdaptiveAlbum && colors.isNotEmpty() -> colors.first()
+            spec.isAdaptiveAlbum && vibrantAlbum != 0 -> vibrantAlbum
             else -> spec.borderColors.firstOrNull() ?: 0xFF64748B.toInt()
         }
 
         val strokeAlpha = when {
-            nightAmoled -> 85
-            spec.isNeon -> 225
-            isLiquid -> 125
-            else -> 155
+            nightAmoled -> 90
+            spec.isAdaptiveAlbum && vibrantAlbum != 0 -> 235
+            spec.isNeon -> 230
+            isLiquid -> 150
+            else -> 170
         }
         val strokeCol = Color.argb(
             strokeAlpha,
@@ -297,22 +337,24 @@ object SafeSystemBridge {
             Color.blue(activeBorderCol)
         )
 
-        val effectiveBorderW = if (spec.isNeon) (borderWidthPx + 1).coerceAtMost(6) else borderWidthPx
+        val effectiveBorderW = if (spec.isNeon || (spec.isAdaptiveAlbum && vibrantAlbum != 0)) {
+            (borderWidthPx + 1).coerceAtMost(6)
+        } else borderWidthPx
 
         val body = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(colTop, colBot)).apply {
             cornerRadius = cornerPx
             setStroke(effectiveBorderW, strokeCol)
         }
 
-        if (!nightAmoled && spec.borderColors.size >= 2 && (spec.isNeon || spec.id == 3)) {
-            val rimAlphaTop = if (spec.isLight) 0x55 else if (isLiquid) 0x42 else 0x2A
-            val b0 = spec.borderColors[0]
-            val b1 = spec.borderColors.last()
+        if (!nightAmoled && ((spec.isAdaptiveAlbum && vibrantAlbum != 0) || (spec.borderColors.size >= 2 && (spec.isNeon || spec.id == 3)))) {
+            val rimAlphaTop = if (spec.isLight) 0x55 else if (spec.isAdaptiveAlbum) 0x58 else if (isLiquid) 0x42 else 0x2A
+            val b0 = if (spec.isAdaptiveAlbum && vibrantAlbum != 0) vibrantAlbum else spec.borderColors[0]
+            val b1 = if (spec.isAdaptiveAlbum && colors.size >= 2) boostColorVibrancy(colors.last()) else spec.borderColors.last()
             val accentRim = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
+                GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
                     Color.argb(rimAlphaTop, Color.red(b0), Color.green(b0), Color.blue(b0)),
-                    Color.argb(rimAlphaTop / 2, Color.red(b1), Color.green(b1), Color.blue(b1))
+                    Color.argb(rimAlphaTop / 4, Color.red(b1), Color.green(b1), Color.blue(b1))
                 )
             ).apply {
                 cornerRadius = cornerPx

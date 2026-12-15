@@ -378,14 +378,32 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         root.setBackgroundColor(spec.bgColor)
         header.setBackgroundColor(spec.barColor)
+        findViewById<View?>(R.id.tabletNavRail)?.setBackgroundColor(spec.barColor)
         findViewById<TextView?>(R.id.tvBatteryHeroPct)?.setTextColor(spec.accentColor)
 
         tintCardsRecursive(root, spec, menuMode, density)
         applyMenuLayoutMode(menuMode, spec, density)
 
         listOf(navBattery, navDevices, navSensors, navSettings).forEachIndexed { i, b ->
-            b.setTextColor(if (i == activeTabIndex) spec.accentColor else spec.textSecondary)
+            val selected = (i == activeTabIndex)
+            b.setTextColor(if (selected) spec.accentColor else spec.textSecondary)
+            if (findViewById<View?>(R.id.tabletNavRail) != null) {
+                b.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    if (selected) spec.surfaceElevated else spec.barColor
+                )
+            }
         }
+    }
+
+    private fun stylePickerButton(btnId: Int, accentColor: Int, spec: InAppThemeSpec, density: Float) {
+        val btn = findViewById<Button?>(btnId) ?: return
+        btn.backgroundTintList = null
+        btn.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(spec.surfaceElevated)
+            cornerRadius = 12f * density
+            setStroke((1.3f * density).toInt().coerceAtLeast(1), Color.argb(175, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+        }
+        btn.setTextColor(spec.textPrimary)
     }
 
     private fun applyMenuLayoutMode(menuMode: Int, spec: InAppThemeSpec, density: Float) {
@@ -396,10 +414,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     val alphaBar = Color.argb(232, Color.red(spec.barColor), Color.green(spec.barColor), Color.blue(spec.barColor))
                     setColor(alphaBar)
                     cornerRadius = 28f * density
-                    setStroke((1.2f * density).toInt().coerceAtLeast(1), spec.strokeColor)
+                    setStroke((1.5f * density).toInt().coerceAtLeast(1), spec.accentColor)
                 }
                 navBar.background = pillBg
-                lp?.setMargins((14 * density).toInt(), 0, (14 * density).toInt(), (10 * density).toInt())
+                lp?.setMargins((16 * density).toInt(), 0, (16 * density).toInt(), (12 * density).toInt())
             } else {
                 navBar.setBackgroundColor(spec.barColor)
                 lp?.setMargins(0, 0, 0, 0)
@@ -407,27 +425,83 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (lp != null) navBar.layoutParams = lp
         }
 
+        findViewById<View?>(R.id.tabletNavRail)?.let { rail ->
+            val lp = rail.layoutParams as? ViewGroup.MarginLayoutParams
+            if (menuMode == 3) {
+                rail.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.argb(232, Color.red(spec.barColor), Color.green(spec.barColor), Color.blue(spec.barColor)))
+                    cornerRadius = 24f * density
+                    setStroke((1.5f * density).toInt().coerceAtLeast(1), spec.accentColor)
+                }
+                lp?.setMargins((10 * density).toInt(), (10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt())
+            } else {
+                rail.setBackgroundColor(spec.barColor)
+                lp?.setMargins(0, 0, 0, 0)
+            }
+            if (lp != null) rail.layoutParams = lp
+        }
+
         val hideAdvanced = (menuMode == 4)
-        findViewById<View?>(R.id.batteryChartView)?.visibility =
-            if (hideAdvanced) View.GONE else View.VISIBLE
-        findViewById<View?>(R.id.rvBatteryRows)?.visibility =
-            if (hideAdvanced) View.GONE else View.VISIBLE
+        val vis = if (hideAdvanced) View.GONE else View.VISIBLE
+        findViewById<View?>(R.id.batteryChartView)?.visibility = vis
+        findViewById<View?>(R.id.rvBatteryRows)?.visibility = vis
+        findViewById<View?>(R.id.tvHabitInsight)?.visibility = vis
+        findViewById<View?>(R.id.tvHealthScoreLine)?.visibility = vis
+        listOf(
+            R.id.tvPosX, R.id.seekPosX,
+            R.id.tvPosY, R.id.seekPosY,
+            R.id.tvCapW, R.id.seekCapW,
+            R.id.tvOpacity, R.id.seekOpacity,
+            R.id.tvCorner, R.id.seekCorner
+        ).forEach { id -> findViewById<View?>(id)?.visibility = vis }
+
+        // Tema ve dizayn seçim butonlarını renkli çerçeveli rozet olarak biçimlendir
+        val miniSpec = ThemeRegistry.getIslandTheme(CapsulePrefs.getMiniIslandTheme(this))
+        val expSpec = ThemeRegistry.getIslandTheme(CapsulePrefs.getExpIslandTheme(this))
+        val miniAccent = miniSpec.borderColors.firstOrNull() ?: spec.accentColor
+        val expAccent = expSpec.borderColors.firstOrNull() ?: spec.accentColor
+        stylePickerButton(R.id.btnThemeCycle, spec.accentColor, spec, density)
+        stylePickerButton(R.id.btnMenuLayoutMode, spec.accentColor, spec, density)
+        stylePickerButton(R.id.btnMiniIslandTheme, miniAccent, spec, density)
+        stylePickerButton(R.id.btnExpIslandTheme, expAccent, spec, density)
     }
 
     private fun tintCardsRecursive(v: View, spec: InAppThemeSpec, menuMode: Int, density: Float) {
+        val cardRadius = when (menuMode) {
+            1 -> 22f * density
+            2 -> 10f * density
+            3 -> 20f * density
+            else -> 16f * density
+        }
+        val cardStroke = when (menuMode) {
+            1 -> Color.argb(140, Color.red(spec.accentColor), Color.green(spec.accentColor), Color.blue(spec.accentColor))
+            3 -> Color.argb(165, Color.red(spec.accentColor), Color.green(spec.accentColor), Color.blue(spec.accentColor))
+            else -> spec.strokeColor
+        }
+        val strokeWidthPx = when (menuMode) {
+            1, 3 -> (1.5f * density).toInt().coerceAtLeast(1)
+            else -> (1.0f * density).toInt().coerceAtLeast(1)
+        }
+
         if (v is com.google.android.material.card.MaterialCardView) {
             v.setCardBackgroundColor(spec.cardColor)
-            v.strokeColor = spec.strokeColor
-            v.radius = when (menuMode) {
-                1 -> 22f * density
-                2 -> 12f * density
-                else -> 16f * density
+            v.strokeColor = cardStroke
+            v.strokeWidth = strokeWidthPx
+            v.radius = cardRadius
+            val innerPad = when (menuMode) {
+                1 -> (16 * density).toInt()
+                2 -> (8 * density).toInt()
+                else -> (14 * density).toInt()
+            }
+            if (v.childCount == 1 && v.getChildAt(0) is LinearLayout) {
+                val child = v.getChildAt(0)
+                if (child.paddingLeft > 0) child.setPadding(innerPad, innerPad, innerPad, innerPad)
             }
             val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
             if (lp != null && v.id != R.id.topHeaderBar) {
                 val mb = when (menuMode) {
-                    1 -> (10 * density).toInt()
-                    2 -> (7 * density).toInt()
+                    1 -> (12 * density).toInt()
+                    2 -> (6 * density).toInt()
                     else -> (12 * density).toInt()
                 }
                 if (lp.bottomMargin > 0) {
@@ -435,16 +509,81 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     v.layoutParams = lp
                 }
             }
+        } else if (v.id == R.id.grpAppearance || v.id == R.id.grpNotif || v.id == R.id.grpAdvanced) {
+            v.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(spec.cardColor)
+                cornerRadius = cardRadius
+                setStroke(strokeWidthPx, cardStroke)
+            }
+            val pad = when (menuMode) {
+                1 -> (16 * density).toInt()
+                2 -> (8 * density).toInt()
+                else -> (12 * density).toInt()
+            }
+            v.setPadding(pad, pad, pad, pad)
+        } else if (v is EditText) {
+            v.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(spec.surfaceElevated)
+                cornerRadius = 12f * density
+                setStroke((1 * density).toInt().coerceAtLeast(1), spec.strokeColor)
+            }
+            v.setTextColor(spec.textPrimary)
+            v.setHintTextColor(spec.textSecondary)
         } else if (v is SwitchMaterial) {
             v.setTextColor(spec.textPrimary)
-        } else if (v is TextView && v !is Button) {
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            v.thumbTintList = android.content.res.ColorStateList(states, intArrayOf(spec.accentColor, spec.textSecondary))
+            val trackOn = Color.argb(120, Color.red(spec.accentColor), Color.green(spec.accentColor), Color.blue(spec.accentColor))
+            v.trackTintList = android.content.res.ColorStateList(states, intArrayOf(trackOn, spec.strokeColor))
+        } else if (v is SeekBar) {
+            v.progressTintList = android.content.res.ColorStateList.valueOf(spec.accentColor)
+            v.thumbTintList = android.content.res.ColorStateList.valueOf(spec.accentColor)
+            v.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(spec.strokeColor)
+        } else if (v is Button) {
+            val id = v.id
+            val isNav = (id == R.id.navBattery || id == R.id.navDevices || id == R.id.navSensors || id == R.id.navSettings)
+            val isPicker = (id == R.id.btnThemeCycle || id == R.id.btnMenuLayoutMode || id == R.id.btnMiniIslandTheme || id == R.id.btnExpIslandTheme)
+            if (!isNav && !isPicker) {
+                val isSectionHeader = (id == R.id.hdrAppearance || id == R.id.hdrNotif || id == R.id.hdrAdvanced)
+                val isPrimary = (id == R.id.btnLanSyncNow || id == R.id.btnStartTour || id == R.id.btnPermWizard)
+                val isDanger = (id == R.id.btnClearLogs)
+                when {
+                    isSectionHeader -> {
+                        v.backgroundTintList = android.content.res.ColorStateList.valueOf(spec.surfaceElevated)
+                        v.setTextColor(spec.accentColor)
+                    }
+                    isPrimary -> {
+                        v.backgroundTintList = android.content.res.ColorStateList.valueOf(spec.accentColor)
+                        val lum = (Color.red(spec.accentColor) * 0.299 + Color.green(spec.accentColor) * 0.587 + Color.blue(spec.accentColor) * 0.114)
+                        v.setTextColor(if (lum > 155) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt())
+                    }
+                    isDanger -> {
+                        // Kırmızı uyarı butonlarını koru
+                    }
+                    else -> {
+                        v.backgroundTintList = android.content.res.ColorStateList.valueOf(spec.surfaceElevated)
+                        v.setTextColor(spec.textPrimary)
+                    }
+                }
+            }
+        } else if (v is TextView) {
             val id = v.id
             if (id != R.id.tvHealthBadge && id != R.id.tvBatteryHeroPct) {
-                val cur = v.currentTextColor
-                val isNeutral = (cur == 0xFFF8FAFC.toInt() || cur == 0xFFE2E8F0.toInt() || cur == 0xFF0F172A.toInt() || cur == 0xFFFFFFFF.toInt())
-                val isSub = (cur == 0xFF94A3B8.toInt() || cur == 0xFFCBD5E1.toInt() || cur == 0xFF475569.toInt() || cur == 0xFF64748B.toInt())
-                if (isNeutral) v.setTextColor(spec.textPrimary)
-                else if (isSub) v.setTextColor(spec.textSecondary)
+                var role = v.getTag(R.id.tag_text_role) as? String
+                if (role == null) {
+                    val cur = v.currentTextColor
+                    role = when (cur) {
+                        0xFF94A3B8.toInt(), 0xFFCBD5E1.toInt(), 0xFF475569.toInt(), 0xFF64748B.toInt() -> "secondary"
+                        0xFF60A5FA.toInt(), 0xFF93C5FD.toInt(), 0xFF38BDF8.toInt() -> "accent"
+                        else -> "primary"
+                    }
+                    v.setTag(R.id.tag_text_role, role)
+                }
+                when (role) {
+                    "secondary" -> v.setTextColor(spec.textSecondary)
+                    "accent" -> v.setTextColor(spec.accentColor)
+                    else -> v.setTextColor(spec.textPrimary)
+                }
             }
         }
         if (v is ViewGroup) {

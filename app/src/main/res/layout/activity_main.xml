@@ -41,7 +41,7 @@
                     android:id="@+id/tvAppHeaderTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pulse v4.3"
+                    android:text="Pulse v4.4"
                     android:textColor="@color/colorTextPrimary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -688,10 +688,10 @@
                             android:textSize="11.5sp" />
                     </LinearLayout>
 
-                    <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp"
+                    <Button android:minHeight="48dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="8dp" android:paddingBottom="8dp"
                         android:id="@+id/btnSendFileLocalSend"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="@color/colorSurfaceElevated"
                         android:text="Mini LocalSend: Dosya / Fotoğraf / PDF Gönder"

@@ -41,7 +41,7 @@
                     android:id="@+id/tvAppHeaderTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pulse v4.3"
+                    android:text="Pulse v4.4"
                     android:textColor="@color/colorTextPrimary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -118,7 +118,7 @@
         <!-- Tablet Navigation Rail -->
         <LinearLayout
             android:id="@+id/tabletNavRail"
-            android:layout_width="112dp"
+            android:layout_width="118dp"
             android:layout_height="match_parent"
             android:background="@color/colorSurface"
             android:gravity="top|center_horizontal"
@@ -127,10 +127,10 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp">
 
-            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navBattery" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginBottom="8dp" android:backgroundTint="@color/colorSurfaceElevated" android:text="Pil" android:textAllCaps="false" android:textColor="#E5E7EB" android:textSize="13sp" android:textStyle="bold" />
-            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navDevices" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginBottom="8dp" android:backgroundTint="#13171E" android:text="Cihazlar" android:textAllCaps="false" android:textColor="@color/colorTextSecondary" android:textSize="13sp" />
-            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navSensors" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginBottom="8dp" android:backgroundTint="#13171E" android:text="Sensörler" android:textAllCaps="false" android:textColor="@color/colorTextSecondary" android:textSize="13sp" />
-            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navSettings" android:layout_width="match_parent" android:layout_height="52dp" android:backgroundTint="#13171E" android:text="Ayarlar" android:textAllCaps="false" android:textColor="@color/colorTextSecondary" android:textSize="13sp" />
+            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navBattery" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:maxLines="1" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginBottom="8dp" android:backgroundTint="@color/colorSurfaceElevated" android:text="Pil" android:textAllCaps="false" android:textColor="#E5E7EB" android:textSize="13sp" android:textStyle="bold" />
+            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navDevices" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:maxLines="1" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginBottom="8dp" android:backgroundTint="#13171E" android:text="Cihazlar" android:textAllCaps="false" android:textColor="@color/colorTextSecondary" android:textSize="13sp" />
+            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navSensors" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:maxLines="1" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginBottom="8dp" android:backgroundTint="#13171E" android:text="Sensörler" android:textAllCaps="false" android:textColor="@color/colorTextSecondary" android:textSize="13sp" />
+            <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/navSettings" android:minWidth="0dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:maxLines="1" android:layout_width="match_parent" android:layout_height="52dp" android:backgroundTint="#13171E" android:text="Ayarlar" android:textAllCaps="false" android:textColor="@color/colorTextSecondary" android:textSize="13sp" />
         </LinearLayout>
 
         <FrameLayout
@@ -712,10 +712,10 @@
                             android:textSize="11.5sp" />
                     </LinearLayout>
 
-                    <Button android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp"
+                    <Button android:minHeight="48dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="8dp" android:paddingBottom="8dp"
                         android:id="@+id/btnSendFileLocalSend"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="@color/colorSurfaceElevated"
                         android:text="Mini LocalSend: Dosya / Fotoğraf / PDF Gönder"

@@ -10,6 +10,7 @@ data class InAppThemeSpec(
     val bgColor: Int,
     val barColor: Int,
     val cardColor: Int,
+    val surfaceElevated: Int,
     val strokeColor: Int,
     val accentColor: Int,
     val textPrimary: Int,
@@ -154,17 +155,33 @@ object ThemeRegistry {
     fun getInAppThemes(ctx: Context): List<InAppThemeSpec> {
         val monetAccent = resolveMonetAccent(ctx)
         val monetBg = resolveMonetBg(ctx)
+        val monetBar = resolveMonetSurface(ctx, 0xFF161B26.toInt())
+        val monetCard = resolveMonetCard(ctx, 0xFF1D2433.toInt())
         return listOf(
-            InAppThemeSpec(0, "Obsidian Steel (Varsayılan)", 0xFF0B0D11.toInt(), 0xFF12151C.toInt(), 0xFF171B24.toInt(), 0xFF242A36.toInt(), 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt(), 0xFF94A3B8.toInt()),
-            InAppThemeSpec(1, "Pure AMOLED Black", 0xFF000000.toInt(), 0xFF060709.toInt(), 0xFF0C0E12.toInt(), 0xFF1E242E.toInt(), 0xFFF8FAFC.toInt(), 0xFFFFFFFF.toInt(), 0xFF94A3B8.toInt()),
-            InAppThemeSpec(2, "Titanium Light (Açık Mod)", 0xFFF1F5F9.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFCBD5E1.toInt(), 0xFF2563EB.toInt(), 0xFF0F172A.toInt(), 0xFF475569.toInt(), isLight = true),
-            InAppThemeSpec(3, "Nordic Frost (Buzul Lacivert)", 0xFF08101C.toInt(), 0xFF0E1829.toInt(), 0xFF132036.toInt(), 0xFF1E3A5F.toInt(), 0xFF38BDF8.toInt(), 0xFFF0F9FF.toInt(), 0xFF93C5FD.toInt()),
-            InAppThemeSpec(4, "Obsidian Gold (Siyah & Altın)", 0xFF09090B.toInt(), 0xFF121216.toInt(), 0xFF18181D.toInt(), 0xFF42361B.toInt(), 0xFFD4AF37.toInt(), 0xFFFEF3C7.toInt(), 0xFFA8A29E.toInt()),
-            InAppThemeSpec(5, "Crimson Carbon (Karbon Kırmızı)", 0xFF0C0B0E.toInt(), 0xFF141216.toInt(), 0xFF1B171D.toInt(), 0xFF451A20.toInt(), 0xFFEF4444.toInt(), 0xFFFEF2F2.toInt(), 0xFFA1A1AA.toInt()),
-            InAppThemeSpec(6, "Emerald Studio (Koyu Zümrüt)", 0xFF07100D.toInt(), 0xFF0C1814.toInt(), 0xFF11211B.toInt(), 0xFF1B3B2E.toInt(), 0xFF10B981.toInt(), 0xFFECFDF5.toInt(), 0xFF94A3B8.toInt()),
-            InAppThemeSpec(7, "Cyber Violet (Gece Moru)", 0xFF0C0814.toInt(), 0xFF130E20.toInt(), 0xFF1A132B.toInt(), 0xFF352359.toInt(), 0xFFA855F7.toInt(), 0xFFFAF5FF.toInt(), 0xFFC4B5FD.toInt()),
-            InAppThemeSpec(8, "Monet / Sistem Rengi", monetBg, 0xFF13161E.toInt(), 0xFF191D27.toInt(), 0xFF2B3242.toInt(), monetAccent, 0xFFF8FAFC.toInt(), 0xFF94A3B8.toInt())
+            InAppThemeSpec(0, "Obsidian Steel (Varsayılan)", 0xFF0B0D11.toInt(), 0xFF12151C.toInt(), 0xFF171B24.toInt(), 0xFF212735.toInt(), 0xFF2C3446.toInt(), 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt(), 0xFF94A3B8.toInt()),
+            InAppThemeSpec(1, "Pure AMOLED Black", 0xFF000000.toInt(), 0xFF050608.toInt(), 0xFF0B0D11.toInt(), 0xFF141820.toInt(), 0xFF272D38.toInt(), 0xFF38BDF8.toInt(), 0xFFFFFFFF.toInt(), 0xFF94A3B8.toInt()),
+            InAppThemeSpec(2, "Titanium Light (Açık Mod)", 0xFFEFF3F8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFE2E8F0.toInt(), 0xFFCBD5E1.toInt(), 0xFF2563EB.toInt(), 0xFF0F172A.toInt(), 0xFF475569.toInt(), isLight = true),
+            InAppThemeSpec(3, "Nordic Frost (Buzul Lacivert)", 0xFF091628.toInt(), 0xFF0E213B.toInt(), 0xFF132C4D.toInt(), 0xFF1B3B66.toInt(), 0xFF2B558C.toInt(), 0xFF38BDF8.toInt(), 0xFFF0F9FF.toInt(), 0xFF93C5FD.toInt()),
+            InAppThemeSpec(4, "Obsidian Gold (Siyah & Altın)", 0xFF100E09.toInt(), 0xFF1A160D.toInt(), 0xFF231D11.toInt(), 0xFF332917.toInt(), 0xFF6B5320.toInt(), 0xFFFBBF24.toInt(), 0xFFFEF3C7.toInt(), 0xFFD6C28F.toInt()),
+            InAppThemeSpec(5, "Crimson Carbon (Karbon Kırmızı)", 0xFF18080D.toInt(), 0xFF260C14.toInt(), 0xFF32101A.toInt(), 0xFF471624.toInt(), 0xFF7D223B.toInt(), 0xFFF43F5E.toInt(), 0xFFFFF1F2.toInt(), 0xFFFDA4AF.toInt()),
+            InAppThemeSpec(6, "Emerald Studio (Koyu Zümrüt)", 0xFF061912.toInt(), 0xFF0A271C.toInt(), 0xFF0F3627.toInt(), 0xFF164D38.toInt(), 0xFF237556.toInt(), 0xFF10B981.toInt(), 0xFFECFDF5.toInt(), 0xFF6EE7B7.toInt()),
+            InAppThemeSpec(7, "Cyber Violet (Gece Moru)", 0xFF130924.toInt(), 0xFF1E0F38.toInt(), 0xFF29154C.toInt(), 0xFF3B1E6E.toInt(), 0xFF6434B5.toInt(), 0xFFE879F9.toInt(), 0xFFFAF5FF.toInt(), 0xFFD8B4FE.toInt()),
+            InAppThemeSpec(8, "Monet / Sistem Rengi", monetBg, monetBar, monetCard, monetBar, monetAccent, monetAccent, 0xFFF8FAFC.toInt(), 0xFFCBD5E1.toInt())
         )
+    }
+
+    private fun resolveMonetSurface(ctx: Context, fallback: Int): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try { return ctx.getColor(android.R.color.system_neutral1_800) } catch (_: Exception) {}
+        }
+        return fallback
+    }
+
+    private fun resolveMonetCard(ctx: Context, fallback: Int): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try { return ctx.getColor(android.R.color.system_neutral2_800) } catch (_: Exception) {}
+        }
+        return fallback
     }
 
     fun getInAppTheme(ctx: Context, id: Int): InAppThemeSpec {

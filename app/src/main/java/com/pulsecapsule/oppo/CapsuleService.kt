@@ -557,10 +557,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         btnMediaPlayPause.setOnClickListener {
             SafeSystemBridge.tickHaptic(this, it)
             SafeSystemBridge.dispatchMediaAction(this, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            CapsuleStateBus.isPlaying = !CapsuleStateBus.isPlaying
-            bindCurrentContent()
-            mainHandler.postDelayed({ CapsuleNotificationListener.refreshNow(this) }, 220L)
-            scheduleAutoCollapse(5000L)
+            mainHandler.postDelayed({ CapsuleNotificationListener.refreshNow(this) }, 280L)
+            scheduleAutoCollapse(5500L)
         }
         rootView.findViewById<ImageButton>(R.id.btnMediaNext).setOnClickListener {
             SafeSystemBridge.tickHaptic(this, it)
@@ -1064,11 +1062,32 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
     }
 
+    private fun hasPersistentActivity(): Boolean {
+        val now = System.currentTimeMillis()
+        if (CapsuleStateBus.isPlaying && CapsuleStateBus.trackTitle.isNotBlank()) return true
+        if (CapsuleStateBus.callExpiresAt > now) return true
+        if (CapsuleStateBus.liveActivityExpiresAt > now) return true
+        if (CapsuleStateBus.timerEndAt > now) return true
+        if (CapsuleStateBus.downloadExpiresAt > now && CapsuleStateBus.downloadProgress in 0..99) return true
+        return false
+    }
+
     private fun scheduleAutoCollapse(extraMs: Long? = null) {
         collapseRunnable?.let { mainHandler.removeCallbacks(it) }
+        if (currentMode == CapsuleMode.MINI && hasPersistentActivity()) {
+            return
+        }
         val base = (CapsulePrefs.getAutoHideSec(this).coerceAtLeast(3)) * 1000L
         val delay = extraMs ?: base
-        val r = Runnable { collapseAnimatedToDot() }
+        val r = Runnable {
+            if (currentMode == CapsuleMode.EXPANDED && hasPersistentActivity()) {
+                showMiniAnimated()
+            } else if (currentMode == CapsuleMode.MINI && hasPersistentActivity()) {
+                // Aktif müzik/çağrı/canlı etkinlik varken mini adayı koru
+            } else {
+                collapseAnimatedToDot()
+            }
+        }
         collapseRunnable = r
         mainHandler.postDelayed(r, delay)
     }
@@ -1384,7 +1403,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     imgExpArt.setImageResource(R.drawable.ic_vec_charge)
                 }
                 else -> {
-                    tvExpTitle.text = "Pulse v4.3 Hazır"
+                    tvExpTitle.text = "Pulse v4.4 Hazır"
                     tvExpSubtitle.text = "Medya veya bildirim bekleniyor"
                     imgExpArt.setImageResource(R.drawable.ic_vec_capsule)
                 }
@@ -1575,7 +1594,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vec_capsule)
-            .setContentTitle("Pulse v4.3 Aktif")
+            .setContentTitle("Pulse v4.4 Aktif")
             .setContentText("Akıllı Ada & Çift Cihaz Köprüsü")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)
