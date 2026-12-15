@@ -70,8 +70,12 @@ class PulseCoreUnitTest {
         assertEquals("m1", state.activeEvent?.stableId)
         assertEquals(PulseDisplayMode.MINI, state.mode)
 
-        // Medya da kaldirilinca DOT moduna donmeli
+        // Medya kaldirilinca kayit defterinde suresi dolmamis bildirim (n1) varsa ona dusmeli
         state = PulseStateReducer.reduce(state, PulseAction.OnEventRemoved("m1"), 2500L)
+        assertEquals("n1", state.activeEvent?.stableId)
+
+        // Bildirim de kaldirilinca DOT moduna donmeli
+        state = PulseStateReducer.reduce(state, PulseAction.OnEventRemoved("n1"), 2600L)
         assertNull(state.activeEvent)
         assertEquals(PulseDisplayMode.DOT, state.mode)
     }

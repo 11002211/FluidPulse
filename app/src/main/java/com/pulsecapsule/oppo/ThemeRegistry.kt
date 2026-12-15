@@ -1,7 +1,6 @@
 package com.pulsecapsule.oppo
 
 import android.content.Context
-import android.graphics.Color
 import android.os.Build
 
 data class InAppThemeSpec(
@@ -51,92 +50,92 @@ object ThemeRegistry {
     val islandThemes = listOf(
         IslandThemeSpec(
             id = 0, name = "Pure Pitch (Zifiri AMOLED)", category = "Tek Renk",
-            topColor = Color.rgb(0, 0, 0), botColor = Color.rgb(0, 0, 0),
+            topColor = 0xFF000000.toInt(), botColor = 0xFF000000.toInt(),
             borderColors = intArrayOf(0xFF27272A.toInt(), 0xFF3F3F46.toInt()),
             textPrimary = 0xFFF8FAFC.toInt(), textSecondary = 0xFF94A3B8.toInt()
         ),
         IslandThemeSpec(
             id = 1, name = "Matte Snow (Buz Beyazı)", category = "Tek Renk",
-            topColor = Color.rgb(248, 250, 252), botColor = Color.rgb(241, 245, 249),
+            topColor = 0xFFF8FAFC.toInt(), botColor = 0xFFF1F5F9.toInt(),
             borderColors = intArrayOf(0xFFCBD5E1.toInt(), 0xFF94A3B8.toInt()),
             textPrimary = 0xFF0F172A.toInt(), textSecondary = 0xFF475569.toInt(),
             isLight = true
         ),
         IslandThemeSpec(
             id = 2, name = "Nordic Slate (Mat Arduvaz)", category = "Tek Renk",
-            topColor = Color.rgb(24, 34, 52), botColor = Color.rgb(15, 23, 42),
+            topColor = 0xFF182234.toInt(), botColor = 0xFF0F172A.toInt(),
             borderColors = intArrayOf(0xFF38BDF8.toInt(), 0xFF64748B.toInt()),
             textPrimary = 0xFFF8FAFC.toInt(), textSecondary = 0xFFCBD5E1.toInt()
         ),
         IslandThemeSpec(
             id = 3, name = "Obsidian Gold (Siyah & Altın)", category = "Metalik",
-            topColor = Color.rgb(12, 12, 16), botColor = Color.rgb(6, 6, 9),
+            topColor = 0xFF0C0C10.toInt(), botColor = 0xFF060609.toInt(),
             borderColors = intArrayOf(0xFFD4AF37.toInt(), 0xFFFDE68A.toInt(), 0xFFB45309.toInt()),
             textPrimary = 0xFFFEF3C7.toInt(), textSecondary = 0xFFD6D3D1.toInt()
         ),
         IslandThemeSpec(
             id = 4, name = "Titanium Crimson (Karbon & Yakut)", category = "Metalik",
-            topColor = Color.rgb(20, 18, 24), botColor = Color.rgb(11, 10, 14),
+            topColor = 0xFF141218.toInt(), botColor = 0xFF0B0A0E.toInt(),
             borderColors = intArrayOf(0xFFDC2626.toInt(), 0xFF991B1B.toInt()),
             textPrimary = 0xFFF8FAFC.toInt(), textSecondary = 0xFFFCA5A5.toInt()
         ),
         IslandThemeSpec(
             id = 5, name = "Emerald Carbon (Zümrüt Karbon)", category = "Metalik",
-            topColor = Color.rgb(6, 20, 16), botColor = Color.rgb(4, 12, 10),
+            topColor = 0xFF061410.toInt(), botColor = 0xFF040C0A.toInt(),
             borderColors = intArrayOf(0xFF10B981.toInt(), 0xFF047857.toInt()),
             textPrimary = 0xFFECFDF5.toInt(), textSecondary = 0xFFA7F3D0.toInt()
         ),
         IslandThemeSpec(
             id = 6, name = "Royal Indigo (Gece Çiviti)", category = "Metalik",
-            topColor = Color.rgb(15, 23, 42), botColor = Color.rgb(30, 27, 75),
+            topColor = 0xFF0F172A.toInt(), botColor = 0xFF1E1B4B.toInt(),
             borderColors = intArrayOf(0xFF818CF8.toInt(), 0xFF4F46E5.toInt()),
             textPrimary = 0xFFEEF2FF.toInt(), textSecondary = 0xFFC7D2FE.toInt()
         ),
         IslandThemeSpec(
             id = 7, name = "Cyber Cyan (Elektrik Turkuaz)", category = "Neon",
-            topColor = Color.rgb(5, 10, 18), botColor = Color.rgb(4, 7, 13),
+            topColor = 0xFF050A12.toInt(), botColor = 0xFF04070D.toInt(),
             borderColors = intArrayOf(0xFF00F5D4.toInt(), 0xFF0EA5E9.toInt()),
             textPrimary = 0xFFF0FDFA.toInt(), textSecondary = 0xFF67E8F9.toInt(),
             isNeon = true
         ),
         IslandThemeSpec(
             id = 8, name = "Synthwave Magenta (Neon Fuşya)", category = "Neon",
-            topColor = Color.rgb(15, 6, 22), botColor = Color.rgb(9, 4, 15),
+            topColor = 0xFF0F0616.toInt(), botColor = 0xFF09040F.toInt(),
             borderColors = intArrayOf(0xFFEC4899.toInt(), 0xFF8B5CF6.toInt()),
             textPrimary = 0xFFFDF2F8.toInt(), textSecondary = 0xFFF9A8D4.toInt(),
             isNeon = true
         ),
         IslandThemeSpec(
             id = 9, name = "Acid Lime (Neon Yeşil)", category = "Neon",
-            topColor = Color.rgb(7, 12, 7), botColor = Color.rgb(4, 8, 4),
+            topColor = 0xFF070C07.toInt(), botColor = 0xFF040804.toInt(),
             borderColors = intArrayOf(0xFF84CC16.toInt(), 0xFF22C55E.toInt()),
             textPrimary = 0xFFF7FEE7.toInt(), textSecondary = 0xFFBEF264.toInt(),
             isNeon = true
         ),
         IslandThemeSpec(
             id = 10, name = "Solar Ember (Neon Amber)", category = "Neon",
-            topColor = Color.rgb(20, 11, 7), botColor = Color.rgb(12, 7, 4),
+            topColor = 0xFF140B07.toInt(), botColor = 0xFF0C0704.toInt(),
             borderColors = intArrayOf(0xFFF97316.toInt(), 0xFFF59E0B.toInt()),
             textPrimary = 0xFFFFF7ED.toInt(), textSecondary = 0xFFFDBA74.toInt(),
             isNeon = true
         ),
         IslandThemeSpec(
             id = 11, name = "Frosted Ice (Buzlu Açık Cam)", category = "Özel Cam",
-            topColor = Color.rgb(226, 232, 240), botColor = Color.rgb(203, 213, 225),
+            topColor = 0xFFE2E8F0.toInt(), botColor = 0xFFCBD5E1.toInt(),
             borderColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFF94A3B8.toInt()),
             textPrimary = 0xFF0F172A.toInt(), textSecondary = 0xFF334155.toInt(),
             isLight = true
         ),
         IslandThemeSpec(
             id = 12, name = "Prism Aurora (Kuzey Işıkları)", category = "Özel Cam",
-            topColor = Color.rgb(10, 16, 26), botColor = Color.rgb(15, 12, 28),
+            topColor = 0xFF0A101A.toInt(), botColor = 0xFF0F0C1C.toInt(),
             borderColors = intArrayOf(0xFF34D399.toInt(), 0xFF38BDF8.toInt(), 0xFFA78BFA.toInt()),
             textPrimary = 0xFFF8FAFC.toInt(), textSecondary = 0xFFCBD5E1.toInt(),
             isNeon = true
         ),
         IslandThemeSpec(
             id = 13, name = "Adaptive Album Glow (Albüm Rengi)", category = "Dinamik",
-            topColor = Color.rgb(13, 18, 26), botColor = Color.rgb(8, 11, 17),
+            topColor = 0xFF0D121A.toInt(), botColor = 0xFF080B11.toInt(),
             borderColors = intArrayOf(0xFF60A5FA.toInt(), 0xFF94A3B8.toInt()),
             textPrimary = 0xFFF8FAFC.toInt(), textSecondary = 0xFFCBD5E1.toInt(),
             isAdaptiveAlbum = true,
