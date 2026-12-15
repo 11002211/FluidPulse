@@ -156,7 +156,7 @@ class BatteryChartView @JvmOverloads constructor(
 
         // Yatay kılavuz çizgileri (%100, %50, %0)
         labelPaint.textAlign = Paint.Align.LEFT
-        for (pct in listOf(0, 50, 100)) {
+        for (pct in intArrayOf(0, 50, 100)) {
             val y = padT + ch * (1f - pct / 100f)
             canvas.drawLine(padL, y, w - padR, y, gridPaint)
             canvas.drawText("%$pct", dp(3f), y + dp(3.5f), labelPaint)

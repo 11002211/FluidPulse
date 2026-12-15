@@ -41,7 +41,7 @@
                     android:id="@+id/tvAppHeaderTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pulse v4.4"
+                    android:text="Pulse v5.1"
                     android:textColor="@color/colorTextPrimary"
                     android:textSize="16sp"
                     android:textStyle="bold" />

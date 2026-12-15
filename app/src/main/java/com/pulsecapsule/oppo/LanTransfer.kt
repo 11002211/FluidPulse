@@ -39,7 +39,8 @@ object LanTransfer {
                     dis.readUTF()
                 }
                 val rtt = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
-                onDone?.invoke(true, "$resp (${rtt} ms)")
+                val ok = resp == "OK" || resp.startsWith("SAVED:")
+                onDone?.invoke(ok, "$resp (${rtt} ms)")
             } catch (e: Exception) {
                 onDone?.invoke(false, "Aktarım hatası: ${e.message ?: "Bağlantı yok"}")
             }
@@ -74,7 +75,7 @@ object LanTransfer {
         Thread({
             try {
                 val apkFile = File(ctx.applicationInfo.sourceDir)
-                sendFileStream(ctx, "Pulse_v4.3.apk", apkFile.length(), FileInputStream(apkFile), onDone)
+                sendFileStream(ctx, "Pulse_v4.5.apk", apkFile.length(), FileInputStream(apkFile), onDone)
             } catch (e: Exception) {
                 onDone(false, "APK okunamadı: ${e.message}")
             }
@@ -95,8 +96,35 @@ object LanTransfer {
                     }
                 }
                 val ins = ctx.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Dosya açılamadı")
-                if (size <= 0L) size = ins.available().toLong()
-                sendFileStream(ctx, name, size, ins, onDone)
+                var tempCache: File? = null
+                try {
+                    val streamToSend: java.io.InputStream
+                    val exactSize: Long
+                    if (size > 0L) {
+                        exactSize = size
+                        streamToSend = ins
+                    } else {
+                        tempCache = File.createTempFile("pulse_tx_", ".tmp", ctx.cacheDir)
+                        var copied = 0L
+                        ins.use { input ->
+                            tempCache.outputStream().use { out ->
+                                val buf = ByteArray(8192)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    copied += n
+                                    if (copied > 100L * 1024L * 1024L) throw IllegalStateException("100 MB sınırı aşıldı")
+                                    out.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        exactSize = copied
+                        streamToSend = FileInputStream(tempCache)
+                    }
+                    sendFileStream(ctx, name, exactSize, streamToSend, onDone)
+                } finally {
+                    tempCache?.delete()
+                }
             } catch (e: Exception) {
                 onDone(false, "Dosya gönderilemedi: ${e.message}")
             }
@@ -140,7 +168,9 @@ object LanTransfer {
                 dos.flush()
                 dis.readUTF()
             }
-            onDone(true, "✅ $fileName diğer cihaza gönderildi ($resp).")
+            val ok = resp == "OK" || resp.startsWith("SAVED:")
+            if (ok) onDone(true, "✅ $fileName diğer cihaza gönderildi ($resp).")
+            else onDone(false, "❌ Aktarım reddedildi: $resp")
         } catch (e: Exception) {
             onDone(false, "Aktarım hatası: ${e.message}")
         }

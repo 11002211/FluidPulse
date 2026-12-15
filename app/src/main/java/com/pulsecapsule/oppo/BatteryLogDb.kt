@@ -4,6 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 data class BatteryEventRow(
@@ -46,9 +49,11 @@ data class BatteryHealthReport(
 
 class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pulse_battery_v3.db", null, 5) {
 
+    private val insertCounter = AtomicInteger(0)
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
-            CREATE TABLE battery_events (
+            CREATE TABLE IF NOT EXISTS battery_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ts INTEGER NOT NULL,
                 level INTEGER NOT NULL,
@@ -59,7 +64,7 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             )
         """)
         db.execSQL("""
-            CREATE TABLE charge_sessions (
+            CREATE TABLE IF NOT EXISTS charge_sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 start_ts INTEGER NOT NULL,
                 end_ts INTEGER NOT NULL,
@@ -71,7 +76,7 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             )
         """)
         db.execSQL("""
-            CREATE TABLE remote_summary (
+            CREATE TABLE IF NOT EXISTS remote_summary (
                 id INTEGER PRIMARY KEY,
                 device_name TEXT NOT NULL,
                 last_sync_ts INTEGER NOT NULL,
@@ -83,7 +88,7 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             )
         """)
         db.execSQL("""
-            CREATE TABLE remote_events (
+            CREATE TABLE IF NOT EXISTS remote_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ts INTEGER NOT NULL,
                 level INTEGER NOT NULL,
@@ -96,17 +101,34 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Veri kaybını önlemek için tabloları silmeden şemayı güvenli şekilde yükselt
-        onCreate(db)
-        if (oldVersion < 5) {
-            ensureColumn(db, "charge_sessions", "avg_watt_tenths", "INTEGER NOT NULL DEFAULT 0")
-            ensureColumn(db, "charge_sessions", "plug_type", "TEXT NOT NULL DEFAULT ''")
-            ensureColumn(db, "battery_events", "voltage_mv", "INTEGER NOT NULL DEFAULT 0")
-            ensureColumn(db, "battery_events", "current_ma", "INTEGER NOT NULL DEFAULT 0")
+        db.beginTransaction()
+        try {
+            if (oldVersion < 5) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS remote_summary (id INTEGER PRIMARY KEY, device_name TEXT NOT NULL, last_sync_ts INTEGER NOT NULL, level INTEGER NOT NULL, is_charging INTEGER NOT NULL, temp_tenths INTEGER NOT NULL, voltage_mv INTEGER NOT NULL, current_ma INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS remote_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, level INTEGER NOT NULL, is_charging INTEGER NOT NULL, temp_tenths INTEGER NOT NULL, voltage_mv INTEGER NOT NULL, current_ma INTEGER NOT NULL)")
+                ensureColumn(db, "charge_sessions", "avg_watt_tenths", "INTEGER NOT NULL DEFAULT 0")
+                ensureColumn(db, "charge_sessions", "plug_type", "TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "battery_events", "voltage_mv", "INTEGER NOT NULL DEFAULT 0")
+                ensureColumn(db, "battery_events", "current_ma", "INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_battery_events_ts ON battery_events(ts)")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun tableExists(db: SQLiteDatabase, table: String): Boolean {
+        db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+            arrayOf(table)
+        ).use { c ->
+            return c.moveToFirst()
         }
     }
 
     private fun ensureColumn(db: SQLiteDatabase, table: String, column: String, definition: String) {
+        if (!tableExists(db, table)) return
         val cols = mutableSetOf<String>()
         db.rawQuery("PRAGMA table_info($table)", null).use { c ->
             val nameIdx = c.getColumnIndex("name")
@@ -129,8 +151,8 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             put("voltage_mv", voltageMv)
             put("current_ma", currentMa)
         }
-        writableDatabase.insert("battery_events", null, cv)
-        pruneOldRecordsLocked()
+        val rowId = writableDatabase.insert("battery_events", null, cv)
+        if (rowId > 0L && insertCounter.incrementAndGet() % 50 == 0) pruneOldRecordsLocked()
     }
 
     @Synchronized
@@ -156,7 +178,9 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
             writableDatabase.execSQL(
                 "DELETE FROM battery_events WHERE id NOT IN (SELECT id FROM battery_events ORDER BY ts DESC LIMIT 5000)"
             )
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            AppLog.w("BatteryLogDb", "Eski kayıt temizleme hatası", e)
+        }
     }
 
     @Synchronized
@@ -331,6 +355,31 @@ class BatteryLogDb(context: Context) : SQLiteOpenHelper(context.applicationConte
 
         return BatteryHealthReport(score, label, avgSessionWatt, peakTempC, insight, estText)
     }
+
+    suspend fun recentEventsAsync(limit: Int = 120): List<BatteryEventRow> = withContext(Dispatchers.IO) {
+        getRecentEvents(limit)
+    }
+
+    suspend fun recentSessionsAsync(limit: Int = 60): List<ChargeSessionRow> = withContext(Dispatchers.IO) {
+        getRecentSessions(limit)
+    }
+
+    suspend fun saveRemoteSnapshotAsync(summary: RemoteDeviceSummary, events: List<BatteryEventRow>) = withContext(Dispatchers.IO) {
+        saveRemoteSnapshot(summary, events)
+    }
+
+    suspend fun remoteSummaryAsync(): RemoteDeviceSummary? = withContext(Dispatchers.IO) {
+        getRemoteSummary()
+    }
+
+    suspend fun remoteEventsAsync(limit: Int = 80): List<BatteryEventRow> = withContext(Dispatchers.IO) {
+        getRemoteEvents(limit)
+    }
+
+    suspend fun buildHealthReportAsync(currentPct: Int, isChargingNow: Boolean, currentTempTenths: Int, currentWatt: Double): BatteryHealthReport =
+        withContext(Dispatchers.IO) {
+            buildHealthReport(currentPct, isChargingNow, currentTempTenths, currentWatt)
+        }
 
     @Synchronized
     fun clearLocal() {

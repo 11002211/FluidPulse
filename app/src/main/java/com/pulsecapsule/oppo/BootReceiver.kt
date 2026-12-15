@@ -17,8 +17,8 @@ class BootReceiver : BroadcastReceiver() {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED || !CapsulePrefs.isBootAutoStart(context)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) return
 
-        // Android 15+ (API 35+) BOOT_COMPLETED icinden dogrudan FGS baslatma kisitlamalari nedeniyle
-        // guvenli baslatma bildirimi gosterilir; Android 14 ve altinda servis dogrudan baslatilir.
+        // Android 15+ (API 35+) BOOT_COMPLETED içinden doğrudan FGS başlatma kısıtlamaları nedeniyle
+        // kullanıcıyı MainActivity'ye yönlendiren güvenli başlatma bildirimi gösterilir.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             showBootLaunchNotification(context)
             return
@@ -33,7 +33,8 @@ class BootReceiver : BroadcastReceiver() {
             } else {
                 context.startService(svc)
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.w("BootReceiver", "Boot sonrası FGS başlatılamadı; bildirim akışına düşülüyor", e)
             showBootLaunchNotification(context)
         }
     }

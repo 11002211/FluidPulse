@@ -160,6 +160,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
 
             CapsuleStateBus.notifTitle = showTitle
             CapsuleStateBus.notifText = showText
+            CapsuleStateBus.notifKey = sbn.key
             CapsuleStateBus.notifPkg = pkg
             CapsuleStateBus.notifIcon = loadAppIconBitmap(pkg)
             CapsuleStateBus.notifAccentColor = if (isVip) 0xFF9C7B4C.toInt() else appAccentColor(pkg)
@@ -218,6 +219,18 @@ class CapsuleNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
         var dirty = false
+        var removedChanged = false
+        if (key == CapsuleStateBus.callNotifKey && CapsuleStateBus.callNotifKey.isNotEmpty()) {
+            CapsuleStateBus.callNotifKey = ""
+            CapsuleStateBus.callText = ""
+            CapsuleStateBus.callExpiresAt = 0L
+            removedChanged = true
+        }
+        if (key == CapsuleStateBus.notifKey && CapsuleStateBus.notifKey.isNotEmpty()) {
+            CapsuleStateBus.notifKey = ""
+            CapsuleStateBus.notifExpiresAt = 0L
+            removedChanged = true
+        }
         if (key == CapsuleStateBus.liveActivityKey) {
             CapsuleStateBus.liveActivityKey = ""
             CapsuleStateBus.liveActivityType = 0
@@ -311,6 +324,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             registeredCallback = null
         }
 
+        @Synchronized
         fun refreshNow(context: Context) {
             try {
                 val appCtx = context.applicationContext
@@ -320,6 +334,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             } catch (_: Exception) {}
         }
 
+        @Synchronized
         private fun updateFromControllers(controllers: List<MediaController>?, ctx: Context) {
             val appCtx = ctx.applicationContext
             if (controllers.isNullOrEmpty()) {

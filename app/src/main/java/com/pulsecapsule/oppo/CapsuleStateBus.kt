@@ -24,6 +24,7 @@ object CapsuleStateBus {
 
     @Volatile var notifTitle: String = ""
     @Volatile var notifText: String = ""
+    @Volatile var notifKey: String = ""
     @Volatile var notifPkg: String = ""
     @Volatile var notifIcon: Bitmap? = null
     @Volatile var notifAccentColor: Int = 0
@@ -56,6 +57,7 @@ object CapsuleStateBus {
     @Volatile var hwBadgeType: Int = 0 // 1=Keyboard, 2=Pencil
     @Volatile var hwBadgeExpiresAt: Long = 0L
 
+    @Volatile var callNotifKey: String = ""
     @Volatile var callText: String = ""
     @Volatile var callExpiresAt: Long = 0L
 

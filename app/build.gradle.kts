@@ -11,8 +11,8 @@ android {
         applicationId = "com.pulsecapsule.oppo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "4.4"
+        versionCode = 14
+        versionName = "5.1"
     }
 
     buildTypes {
@@ -32,8 +32,8 @@ android {
         jvmTarget = "17"
     }
     lint {
-        abortOnError = false
-        checkReleaseBuilds = false
+        abortOnError = true
+        checkReleaseBuilds = true
     }
 }
 
@@ -45,5 +45,6 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.airbnb.android:lottie:6.6.2")
     implementation("androidx.dynamicanimation:dynamicanimation-ktx:1.0.0-alpha03")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
 }

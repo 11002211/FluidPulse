@@ -60,6 +60,11 @@ import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.LottieDrawable
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.imageview.ShapeableImageView
+import com.pulsecapsule.oppo.domain.PulseAction
+import android.app.KeyguardManager
+import com.pulsecapsule.oppo.domain.PulseDisplayMode
+import com.pulsecapsule.oppo.engine.PulseCoordinator
+import com.pulsecapsule.oppo.overlay.OverlayWindowController
 import java.text.SimpleDateFormat
 import java.util.concurrent.Executors
 import java.util.Calendar
@@ -141,6 +146,9 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         pendingSingleTapRunnable = null
     }
     private var currentMode = CapsuleMode.DOT
+    private var transitionToken = 0L
+    private lateinit var overlayController: OverlayWindowController
+    private val coordinator = PulseCoordinator()
     private var eqRunning = false
     private var lastArtForPalette: Bitmap? = null
     private var borderColors = intArrayOf(0xFF475569.toInt(), 0xFF64748B.toInt(), 0xFF475569.toInt())
@@ -300,24 +308,57 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     }
                     showMiniAnimated()
                 }
+                Intent.ACTION_SCREEN_OFF -> {
+                    eqRunning = false
+                    cancelPendingSingleTap()
+                    mainHandler.removeCallbacks(tickerRunnable)
+                    collapseRunnable?.let { mainHandler.removeCallbacks(it) }
+                    if (::lottieMiniEq.isInitialized) try { lottieMiniEq.cancelAnimation() } catch (_: Exception) {}
+                    hideLottieIcon()
+                    coordinator.dispatch(PulseAction.ScreenOff)
+                    collapseToTransparentDot()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    val next = coordinator.dispatch(PulseAction.ScreenOn)
+                    if (next.mode == PulseDisplayMode.MINI && (next.activeEvent?.persistent == true || hasPersistentActivity())) {
+                        showMiniAnimated()
+                    } else {
+                        bindDotIdleVisual()
+                        if (CapsulePrefs.getIdleMode(this@CapsuleService) > 0) {
+                            mainHandler.removeCallbacks(tickerRunnable)
+                            mainHandler.post(tickerRunnable)
+                        }
+                    }
+                }
             }
         }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        AppLog.w("CapsuleService", "Android FGS timeout tetiklendi (fgsType=$fgsType); servis güvenli kapatılıyor.")
+        cleanupResources()
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        stopSelf(startId)
+    }
+
     override fun onCreate() {
         super.onCreate()
         db = BatteryLogDb(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        overlayController = OverlayWindowController(windowManager)
+        coordinator.dispatch(PulseAction.ServiceActiveChanged(true))
+        coordinator.dispatch(PulseAction.OverlayPermissionChanged(true))
         createNotificationChannel()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, buildForegroundNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIF_ID, buildForegroundNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIF_ID, buildForegroundNotification())
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            coordinator.dispatch(PulseAction.OverlayPermissionChanged(false))
             stopSelf()
             return
         }
@@ -337,6 +378,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction("android.media.VOLUME_CHANGED_ACTION")
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(systemReceiver, f, Context.RECEIVER_EXPORTED)
@@ -610,10 +653,10 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         bindToolSlotClick(btnToolSlot2, 2)
         bindToolSlotClick(btnToolSlot3, 3)
 
-        try {
-            windowManager.addView(rootView, params)
+        if (overlayController.attach(rootView, params)) {
             updateWindowPositionForMode(CapsuleMode.DOT)
-        } catch (_: Exception) {
+        } else {
+            coordinator.dispatch(PulseAction.OverlayPermissionChanged(false))
             stopSelf()
         }
     }
@@ -691,7 +734,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         if (moved) {
                             params.x = (startX + dx.toInt()).coerceAtLeast(0)
                             params.y = (startY + dy.toInt()).coerceAtLeast(0)
-                            try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
+                            overlayController.updateLayout(rootView, params)
                         }
                     }
                     true
@@ -726,7 +769,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     if (moved && CapsulePrefs.isDragMode(this)) {
                         params.x = startX
                         params.y = startY
-                        try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
+                        overlayController.updateLayout(rootView, params)
                     }
                     moved = false
                     true
@@ -778,7 +821,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         if (moved) {
                             params.x = (startX + dx.toInt()).coerceAtLeast(0)
                             params.y = (startY + dy.toInt()).coerceAtLeast(0)
-                            try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
+                            overlayController.updateLayout(rootView, params)
                         }
                     } else {
                         if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
@@ -800,7 +843,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     if (moved && CapsulePrefs.isDragMode(this)) {
                         params.x = startX
                         params.y = startY
-                        try { windowManager.updateViewLayout(rootView, params) } catch (_: Exception) {}
+                        overlayController.updateLayout(rootView, params)
                     }
                     moved = false
                     true
@@ -909,7 +952,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             } else {
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             }
-            windowManager.updateViewLayout(rootView, params)
+            overlayController.updateLayout(rootView, params)
         } catch (_: Exception) {}
     }
 
@@ -958,6 +1001,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun showMiniAnimated(customHideMs: Long? = null) {
+        transitionToken++
         if (CapsuleStateBus.isMainActivityForeground && !CapsulePrefs.isPreviewTouch(this) && !CapsuleStateBus.tourActive) {
             if (currentMode != CapsuleMode.DOT) collapseAnimatedToDot()
             return
@@ -970,6 +1014,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         layoutExpanded.animate().cancel()
         layoutMiniRow.animate().cancel()
         beginMorphTransition()
+        coordinator.dispatch(PulseAction.TapDot)
         currentMode = CapsuleMode.MINI
         layoutDot.visibility = View.GONE
         layoutExpanded.visibility = View.GONE
@@ -987,10 +1032,12 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun showExpandedAnimated() {
+        transitionToken++
         layoutExpanded.animate().cancel()
         layoutMiniRow.animate().cancel()
         beginMorphTransition()
         performSoftHaptic(rootView, isConfirm = false)
+        coordinator.dispatch(PulseAction.TapMini)
         currentMode = CapsuleMode.EXPANDED
         layoutDot.visibility = View.GONE
         layoutMiniRow.visibility = View.GONE
@@ -1009,6 +1056,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun collapseAnimatedToDot() {
+        val token = ++transitionToken
         if (currentMode == CapsuleMode.EXPANDED && ::rootView.isInitialized) {
             performSoftHaptic(rootView, isConfirm = false)
         }
@@ -1021,12 +1069,15 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
         }
         motion.animateCollapseToDot(this, activeView) {
-            collapseToTransparentDot()
+            if (token == transitionToken) collapseToTransparentDot()
         }
     }
 
     private fun collapseToTransparentDot() {
         motion.cancelAll()
+        if (currentMode != CapsuleMode.DOT) {
+            coordinator.dispatch(PulseAction.CollapseToDot)
+        }
         currentMode = CapsuleMode.DOT
         eqRunning = false
         layoutMiniRow.visibility = View.GONE
@@ -1069,6 +1120,9 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (CapsuleStateBus.liveActivityExpiresAt > now) return true
         if (CapsuleStateBus.timerEndAt > now) return true
         if (CapsuleStateBus.downloadExpiresAt > now && CapsuleStateBus.downloadProgress in 0..99) return true
+        if (CapsuleStateBus.notifExpiresAt > now || CapsuleStateBus.otpExpiresAt > now) return true
+        if (CapsuleStateBus.btExpiresAt > now || CapsuleStateBus.hwBadgeExpiresAt > now) return true
+        if (CapsuleStateBus.remotePeerAlertExpiresAt > now || CapsuleStateBus.chargeTargetExpiresAt > now) return true
         return false
     }
 
@@ -1077,9 +1131,11 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (currentMode == CapsuleMode.MINI && hasPersistentActivity()) {
             return
         }
+        val token = transitionToken
         val base = (CapsulePrefs.getAutoHideSec(this).coerceAtLeast(3)) * 1000L
         val delay = extraMs ?: base
         val r = Runnable {
+            if (token != transitionToken) return@Runnable
             if (currentMode == CapsuleMode.EXPANDED && hasPersistentActivity()) {
                 showMiniAnimated()
             } else if (currentMode == CapsuleMode.MINI && hasPersistentActivity()) {
@@ -1158,7 +1214,8 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val hasTargetAlert = CapsuleStateBus.chargeTargetExpiresAt > now
         val hasTimer = CapsuleStateBus.timerEndAt > now
         val hasMusic = CapsuleStateBus.isPlaying && CapsuleStateBus.trackTitle.isNotEmpty()
-        val hasOtp = CapsuleStateBus.otpExpiresAt > now && CapsuleStateBus.otpCode.isNotEmpty()
+        val isKeyguardLocked = (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+        val hasOtp = CapsuleStateBus.otpExpiresAt > now && CapsuleStateBus.otpCode.isNotEmpty() && !isKeyguardLocked
 
         val art = CapsuleStateBus.albumArt
         if (art != null && art != lastArtForPalette) {
@@ -1251,7 +1308,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             hasCall -> {
                 hideLottieIcon()
                 imgMiniIcon.setImageResource(R.drawable.ic_vec_call)
-                tvMiniText.text = CapsuleStateBus.callText
+                tvMiniText.text = if (isKeyguardLocked) "Gelen Arama (Kilitli)" else CapsuleStateBus.callText
                 tvMiniRight.text = "Arama"
             }
             hasRemoteAlert -> {
@@ -1363,8 +1420,9 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (currentMode == CapsuleMode.EXPANDED) {
             tvExpTitle.textSize = 14f * textScale
             tvExpSubtitle.textSize = 11f * textScale
-            btnExpCopyOtp.visibility = if (hasOtp) View.VISIBLE else View.GONE
-            if (hasOtp) btnExpCopyOtp.text = "Doğrulama Kodunu Kopyala: ${CapsuleStateBus.otpCode}"
+            val canShowOtp = hasOtp
+            btnExpCopyOtp.visibility = if (canShowOtp) View.VISIBLE else View.GONE
+            if (canShowOtp) btnExpCopyOtp.text = "Doğrulama Kodunu Kopyala: ${CapsuleStateBus.otpCode}"
             layoutExpTimerControls.visibility = if (hasTimer) View.VISIBLE else View.GONE
 
             tvExpAudioOut.text = "Ses: ${SafeSystemBridge.currentAudioOutputLabel(this)} ▾"
@@ -1403,7 +1461,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     imgExpArt.setImageResource(R.drawable.ic_vec_charge)
                 }
                 else -> {
-                    tvExpTitle.text = "Pulse v4.4 Hazır"
+                    tvExpTitle.text = "Pulse v5.1 Hazır"
                     tvExpSubtitle.text = "Medya veya bildirim bekleniyor"
                     imgExpArt.setImageResource(R.drawable.ic_vec_capsule)
                 }
@@ -1594,14 +1652,15 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vec_capsule)
-            .setContentTitle("Pulse v4.4 Aktif")
+            .setContentTitle("Pulse v5.1 Aktif")
             .setContentText("Akıllı Ada & Çift Cihaz Köprüsü")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
     }
 
-    override fun onDestroy() {
+    private fun cleanupResources() {
+        if (isServiceDestroyed) return
         isServiceDestroyed = true
         eqRunning = false
         cancelPendingSingleTap()
@@ -1609,17 +1668,20 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         dbExecutor.shutdownNow()
         motion.cancelAll(if (::rootView.isInitialized) rootView else null)
         LocalLanSync.stopServer()
-        CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(this)
+        try { CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(this) } catch (_: Exception) {}
         CapsuleStateBus.removeListener(stateListener)
         if (::lottieMiniIcon.isInitialized) try { lottieMiniIcon.cancelAnimation() } catch (_: Exception) {}
         if (::lottieMiniEq.isInitialized) try { lottieMiniEq.cancelAnimation() } catch (_: Exception) {}
         if (::quickTools.isInitialized) quickTools.unregister()
         try { (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this) } catch (_: Exception) {}
         try { unregisterReceiver(systemReceiver) } catch (_: Exception) {}
-        if (::rootView.isInitialized && rootView.isAttachedToWindow) {
-            try { windowManager.removeView(rootView) } catch (_: Exception) {}
-        }
+        coordinator.dispose()
+        if (::overlayController.isInitialized) overlayController.detach()
         CapsulePrefs.prefs(this).edit().putBoolean(CapsulePrefs.KEY_RUNNING, false).apply()
+    }
+
+    override fun onDestroy() {
+        cleanupResources()
         super.onDestroy()
     }
 }

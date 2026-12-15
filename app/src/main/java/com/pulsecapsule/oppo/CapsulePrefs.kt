@@ -141,7 +141,7 @@ object CapsulePrefs {
     fun isNetSpeed(ctx: Context) = safeBool(ctx, KEY_NET_SPEED, true)
     fun setNetSpeed(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_NET_SPEED, v).apply()
 
-    fun isLanSyncEnabled(ctx: Context) = safeBool(ctx, KEY_LAN_SYNC, true)
+    fun isLanSyncEnabled(ctx: Context) = safeBool(ctx, KEY_LAN_SYNC, false)
     fun setLanSyncEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_SYNC, v).apply()
 
     fun getAutoHideSec(ctx: Context) = safeInt(ctx, KEY_AUTO_HIDE_SEC, 5)
@@ -365,17 +365,19 @@ object CapsulePrefs {
 
     fun getLanPairKey(ctx: Context): String {
         val cur = safeStr(ctx, KEY_LAN_PAIR_KEY, "").trim()
-        if (cur.length >= 4) return cur
-        val gen = (100000 + kotlin.math.abs(getDeviceUuid(ctx).hashCode()) % 900000).toString()
+        if (cur.length >= 16) return cur
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        val gen = android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
         prefs(ctx).edit().putString(KEY_LAN_PAIR_KEY, gen).apply()
         return gen
     }
     fun setLanPairKey(ctx: Context, v: String) = prefs(ctx).edit().putString(KEY_LAN_PAIR_KEY, v.trim()).apply()
 
-    fun isLanAllowRemote(ctx: Context) = safeBool(ctx, KEY_LAN_ALLOW_REMOTE, true)
+    fun isLanAllowRemote(ctx: Context) = safeBool(ctx, KEY_LAN_ALLOW_REMOTE, false)
     fun setLanAllowRemote(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_ALLOW_REMOTE, v).apply()
 
-    fun isLanAllowFiles(ctx: Context) = safeBool(ctx, KEY_LAN_ALLOW_FILES, true)
+    fun isLanAllowFiles(ctx: Context) = safeBool(ctx, KEY_LAN_ALLOW_FILES, false)
     fun setLanAllowFiles(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_ALLOW_FILES, v).apply()
 
 }

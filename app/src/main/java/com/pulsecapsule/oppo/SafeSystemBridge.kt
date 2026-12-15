@@ -162,10 +162,13 @@ object SafeSystemBridge {
     }
 
     fun scaleArtSafe(bmp: Bitmap?, maxDim: Int = 256): Bitmap? {
-        if (bmp == null) return null
+        if (bmp == null || bmp.width <= 0 || bmp.height <= 0) return null
         return try {
-            if (bmp.width <= maxDim && bmp.height <= maxDim) bmp
-            else Bitmap.createScaledBitmap(bmp, maxDim, maxDim, true)
+            if (bmp.width <= maxDim && bmp.height <= maxDim) return bmp
+            val ratio = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height)
+            val tw = (bmp.width * ratio).toInt().coerceAtLeast(1)
+            val th = (bmp.height * ratio).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(bmp, tw, th, true)
         } catch (_: Exception) {
             bmp
         }

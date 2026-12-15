@@ -1420,7 +1420,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 CapsuleStateBus.notifyChanged(true)
             },
             "6/7 İndirme + Ağ Hızı Kapsülü" to {
-                CapsuleStateBus.downloadTitle = "Pulse_v4.3.apk"
+                CapsuleStateBus.downloadTitle = "Pulse_v5.1.apk"
                 CapsuleStateBus.downloadProgress = 74
                 CapsuleStateBus.downloadExpiresAt = System.currentTimeMillis() + 3200L
                 CapsuleStateBus.notifyChanged(true)

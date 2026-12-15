@@ -17,6 +17,7 @@ import android.view.animation.OvershootInterpolator
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.cos
 import kotlin.math.exp
@@ -36,9 +37,12 @@ private class SpringInterpolator(
 
 class CapsuleMotionEngine {
 
+    private data class SpringKey(val view: View, val prop: DynamicAnimation.ViewProperty)
+
     private val activeAnimators = CopyOnWriteArrayList<Animator>()
-    private val activeSprings = CopyOnWriteArrayList<SpringAnimation>()
+    private val activeSprings = ConcurrentHashMap<SpringKey, SpringAnimation>()
     private val activeViews = CopyOnWriteArrayList<View>()
+    private var windowSnapAnimator: ValueAnimator? = null
     private var colorFadeAnim: ValueAnimator? = null
     private var haloAnim: ValueAnimator? = null
     private var currentGlowColor: Int = 0xFF64748B.toInt()
@@ -69,19 +73,25 @@ class CapsuleMotionEngine {
         stiffness: Float,
         dampingRatio: Float
     ) {
+        val key = SpringKey(view, prop)
+        try { activeSprings.remove(key)?.cancel() } catch (_: Exception) {}
         val spring = SpringAnimation(view, prop, finalPos).apply {
             spring = SpringForce(finalPos).apply {
                 this.stiffness = stiffness
                 this.dampingRatio = dampingRatio
             }
-            addEndListener { anim, _, _, _ -> activeSprings.remove(anim) }
+            addEndListener { anim, _, _, _ ->
+                if (activeSprings[key] === anim) activeSprings.remove(key)
+            }
         }
-        activeSprings.add(spring)
+        activeSprings[key] = spring
         spring.start()
     }
 
     fun cancelAll(root: View? = null) {
-        for (sp in activeSprings.toList()) {
+        try { windowSnapAnimator?.cancel() } catch (_: Exception) {}
+        windowSnapAnimator = null
+        for (sp in activeSprings.values.toList()) {
             try { sp.cancel() } catch (_: Exception) {}
         }
         activeSprings.clear()
@@ -379,12 +389,14 @@ class CapsuleMotionEngine {
         targetY: Int,
         onComplete: () -> Unit
     ) {
+        try { windowSnapAnimator?.cancel() } catch (_: Exception) {}
         val startX = params.x
         val startY = params.y
         if (startX == targetX && startY == targetY) {
             onComplete()
             return
         }
+        var wasCanceled = false
         val anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 260L
             interpolator = SpringInterpolator(damping = 0.74f, frequency = 1.4f)
@@ -397,11 +409,16 @@ class CapsuleMotionEngine {
                 } catch (_: Exception) {}
             }
             addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    wasCanceled = true
+                }
                 override fun onAnimationEnd(animation: Animator) {
-                    onComplete()
+                    if (windowSnapAnimator === animation) windowSnapAnimator = null
+                    if (!wasCanceled) onComplete()
                 }
             })
         }
+        windowSnapAnimator = anim
         trackAnimator(anim)
         anim.start()
     }
