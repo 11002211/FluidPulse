@@ -21,6 +21,7 @@ object CapsulePrefs {
     const val KEY_LAN_SYNC = "lan_sync_enabled"
     const val KEY_AUTO_HIDE_SEC = "auto_hide_sec"
     const val KEY_ANIM_SPEED = "anim_speed"
+    const val KEY_MOTION_MODE = "island_motion_mode"
     const val KEY_GLOW_LEVEL = "glow_level"
     const val KEY_DOT_LONG_ACTION = "dot_long_action"
     const val KEY_CHARGE_TARGET = "charge_target_pct"
@@ -149,6 +150,9 @@ object CapsulePrefs {
 
     fun getAnimSpeed(ctx: Context) = safeInt(ctx, KEY_ANIM_SPEED, 1)
     fun setAnimSpeed(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_ANIM_SPEED, v).apply()
+
+    fun getMotionMode(ctx: Context) = safeInt(ctx, KEY_MOTION_MODE, 0).coerceIn(0, 3)
+    fun setMotionMode(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_MOTION_MODE, v.coerceIn(0, 3)).apply()
 
     fun getGlowLevel(ctx: Context) = safeInt(ctx, KEY_GLOW_LEVEL, 2)
     fun setGlowLevel(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_GLOW_LEVEL, v).apply()

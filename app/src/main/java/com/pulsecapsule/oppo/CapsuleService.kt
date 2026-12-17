@@ -1176,19 +1176,28 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun showLottieIcon(resId: Int, loop: Boolean = true) {
+        val reducedOrMinimal = CapsuleMotionEngine.isReducedMotion(this) ||
+            CapsulePrefs.getMotionMode(this) == MotionMode.MINIMAL.id
         imgMiniIcon.visibility = View.GONE
         lottieMiniIcon.visibility = View.VISIBLE
         if (currentLottieIconRes != resId) {
             currentLottieIconRes = resId
             try {
                 lottieMiniIcon.setAnimation(resId)
-                lottieMiniIcon.repeatCount = if (loop) LottieDrawable.INFINITE else 0
-                lottieMiniIcon.playAnimation()
+                lottieMiniIcon.repeatCount = if (loop && !reducedOrMinimal) LottieDrawable.INFINITE else 0
+                if (reducedOrMinimal) {
+                    lottieMiniIcon.progress = 1f
+                    lottieMiniIcon.pauseAnimation()
+                } else {
+                    lottieMiniIcon.playAnimation()
+                }
             } catch (_: Exception) {
                 hideLottieIcon()
             }
-        } else if (loop && !lottieMiniIcon.isAnimating) {
+        } else if (loop && !reducedOrMinimal && !lottieMiniIcon.isAnimating) {
             try { lottieMiniIcon.playAnimation() } catch (_: Exception) {}
+        } else if (reducedOrMinimal && lottieMiniIcon.isAnimating) {
+            try { lottieMiniIcon.pauseAnimation() } catch (_: Exception) {}
         }
     }
 
@@ -1392,7 +1401,10 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
         }
 
-        val useLottieEq = showEq && currentMode == CapsuleMode.MINI && !CapsulePrefs.isEcoMode(this) && CapsulePrefs.getEqStyle(this) != 2
+        val allowHeavyMotion = !CapsulePrefs.isEcoMode(this) &&
+            !CapsuleMotionEngine.isReducedMotion(this) &&
+            CapsulePrefs.getMotionMode(this) != MotionMode.MINIMAL.id
+        val useLottieEq = showEq && currentMode == CapsuleMode.MINI && allowHeavyMotion && CapsulePrefs.getEqStyle(this) != 2
         if (useLottieEq) {
             layoutMiniEq.visibility = View.GONE
             lottieMiniEq.visibility = View.VISIBLE
@@ -1461,7 +1473,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     imgExpArt.setImageResource(R.drawable.ic_vec_charge)
                 }
                 else -> {
-                    tvExpTitle.text = "Pulse v5.1 Hazır"
+                    tvExpTitle.text = "Pulse v5.2 Hazır"
                     tvExpSubtitle.text = "Medya veya bildirim bekleniyor"
                     imgExpArt.setImageResource(R.drawable.ic_vec_capsule)
                 }
@@ -1652,7 +1664,7 @@ class CapsuleService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vec_capsule)
-            .setContentTitle("Pulse v5.1 Aktif")
+            .setContentTitle("Pulse v5.2 Aktif")
             .setContentText("Akıllı Ada & Çift Cihaz Köprüsü")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)

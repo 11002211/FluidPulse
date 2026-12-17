@@ -41,7 +41,7 @@
                     android:id="@+id/tvAppHeaderTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pulse v5.1"
+                    android:text="Pulse v5.2"
                     android:textColor="@color/colorTextPrimary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -180,7 +180,7 @@
                         android:orientation="horizontal">
 
                         <Button android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:maxLines="1" android:ellipsize="end" android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/btnProfileMinimal" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:backgroundTint="@color/colorSurfaceElevated" android:text="Minimal" android:textAllCaps="false" android:textColor="#E2E8F0" android:textSize="11.5sp" />
-                        <Button android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:maxLines="1" android:ellipsize="end" android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/btnProfileTabletShow" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:backgroundTint="#2563EB" android:text="Şeffaf Şov" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" />
+                        <Button android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:maxLines="1" android:ellipsize="end" android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/btnProfileTabletShow" android:layout_width="0dp" android:layout_height="40dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:backgroundTint="#2563EB" android:text="Akıcı Görünüm" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" />
                         <Button android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:maxLines="1" android:ellipsize="end" android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:id="@+id/btnProfileEco" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:backgroundTint="@color/colorSurfaceElevated" android:text="Tasarruf" android:textAllCaps="false" android:textColor="#E2E8F0" android:textSize="11.5sp" />
                     </LinearLayout>
 
@@ -197,7 +197,7 @@
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:backgroundTint="#2563EB"
-                            android:text="Demo Önizleme"
+                            android:text="Önizleme"
                             android:textAllCaps="false"
                             android:textColor="#FFFFFF"
                             android:textSize="12sp"
@@ -209,7 +209,7 @@
                             android:layout_height="40dp"
                             android:layout_weight="1"
                             android:backgroundTint="@color/colorSurfaceElevated"
-                            android:text="İzin Sihirbazı"
+                            android:text="İzin Kontrolü"
                             android:textAllCaps="false"
                             android:textColor="@color/colorTextPrimary"
                             android:textSize="12sp" />
@@ -339,7 +339,7 @@
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:backgroundTint="@color/colorSurfaceElevated"
-                    android:text="Şarj Karnesi"
+                    android:text="Şarj Özeti"
                     android:textAllCaps="false"
                     android:textColor="#E2E8F0"
                     android:textSize="12sp" />
@@ -394,7 +394,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Son 10 Ada Olayı (Zaman Tüneli)"
+                        android:text="Son 10 Olay Kaydı"
                         android:textColor="@color/colorTextPrimary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -529,7 +529,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Çift Cihaz Komuta Merkezi"
+                        android:text="Çift Cihaz Yönetimi"
                         android:textColor="@color/colorTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -718,7 +718,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:backgroundTint="@color/colorSurfaceElevated"
-                        android:text="Mini LocalSend: Dosya / Fotoğraf / PDF Gönder"
+                        android:text="Yerel Ağ Dosya Aktarımı"
                         android:textAllCaps="false"
                         android:textColor="#E2E8F0" />
                 </LinearLayout>
@@ -902,7 +902,8 @@
             <Button android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:maxLines="2" android:minHeight="40dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:id="@+id/hdrAppearance" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:backgroundTint="@color/colorHeaderSection" android:gravity="start|center_vertical" android:text="▾ 1. Görünüm &amp; Tema" android:textAllCaps="false" android:textColor="#E5E7EB" android:textStyle="bold" />
             <LinearLayout android:id="@+id/grpAppearance" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/colorSurface" android:orientation="vertical" android:padding="12dp">
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swLiquidGlass" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Şeffaf-Blurlu Liquid Glass Dinamik Ada" android:textColor="@color/colorTextPrimary" />
-                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swExpAnim" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Deneysel Akışkan Animasyonlar (Yay + Işık Akışı)" android:textColor="@color/colorTextPrimary" />
+                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swExpAnim" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Gelişmiş Geçiş Hareketleri" android:textColor="@color/colorTextPrimary" />
+                <Button android:id="@+id/btnMotionMode" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" android:backgroundTint="@color/colorSurfaceElevated" android:gravity="start|center_vertical" android:minHeight="0dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:text="Hareket Modu: Dengeli" android:textAllCaps="false" android:textColor="#E2E8F0" android:textSize="12.5sp" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swHaptic" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Dokunsal Titreşim (Haptic Feedback)" android:textColor="#E2E8F0" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swNightAmoled" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Gece Modu (23:00-07:00 Saf AMOLED)" android:textColor="#E2E8F0" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swCinemaHide" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sinema Modu (Tam Ekranda Rahatsız Etme)" android:textColor="#E2E8F0" />
@@ -947,7 +948,7 @@
             <Button android:minWidth="0dp" android:paddingStart="6dp" android:paddingEnd="6dp" android:maxLines="2" android:minHeight="40dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:id="@+id/hdrNotif" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:backgroundTint="@color/colorHeaderSection" android:gravity="start|center_vertical" android:text="▸ 2. Bildirim &amp; Medya" android:textAllCaps="false" android:textColor="#93C5FD" android:textStyle="bold" />
             <LinearLayout android:id="@+id/grpNotif" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/colorSurface" android:orientation="vertical" android:padding="12dp" android:visibility="gone">
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swShowNotifs" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Bildirimleri Adada Göster" android:textColor="@color/colorTextPrimary" />
-                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swSmartOtp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Deneysel: Akıllı Kod (OTP) Yakalayıcı + Kopyala" android:textColor="#E5E7EB" />
+                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swSmartOtp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Doğrulama Kodu (OTP) Yakalama ve Kopyalama" android:textColor="#E5E7EB" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swPrivacyMask" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hassas İçerik Gizleme (Sadece 'Yeni Bildirim')" android:textColor="#E2E8F0" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swFocusMode" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Odak / Çizim Modu (Sadece Müzik + Pil)" android:textColor="#E2E8F0" />
                 <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swVolumeCap" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ses Tuşu Kapsülü" android:textColor="#E2E8F0" />

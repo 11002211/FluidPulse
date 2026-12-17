@@ -975,6 +975,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<Button>(R.id.btnProfileMinimal).setOnClickListener {
             CapsulePrefs.setLiquidGlass(this, false)
             CapsulePrefs.setExperimentalAnim(this, false)
+            CapsulePrefs.setMotionMode(this, MotionMode.MINIMAL.id)
             CapsulePrefs.setFocusMode(this, true)
             CapsulePrefs.setCapOpacity(this, 75)
             refreshSettingsWidgets()
@@ -983,15 +984,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<Button>(R.id.btnProfileTabletShow).setOnClickListener {
             CapsulePrefs.setLiquidGlass(this, true)
             CapsulePrefs.setExperimentalAnim(this, true)
+            CapsulePrefs.setMotionMode(this, MotionMode.FLUID.id)
             CapsulePrefs.setFocusMode(this, false)
             CapsulePrefs.setHapticEnabled(this, true)
             CapsulePrefs.setCapOpacity(this, 40)
             refreshSettingsWidgets()
-            Toast.makeText(this, "Şeffaf Cam Şov profili aktif!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Akıcı görünüm profili etkinleştirildi", Toast.LENGTH_SHORT).show()
         }
         findViewById<Button>(R.id.btnProfileEco).setOnClickListener {
             CapsulePrefs.setLiquidGlass(this, false)
             CapsulePrefs.setExperimentalAnim(this, false)
+            CapsulePrefs.setMotionMode(this, MotionMode.MINIMAL.id)
             CapsulePrefs.setHapticEnabled(this, false)
             CapsulePrefs.setNetSpeed(this, false)
             CapsulePrefs.setIdleMode(this, 0)
@@ -1003,7 +1006,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             Toast.makeText(this, "Görsel ve ağ tasarrufu uygulandı", Toast.LENGTH_SHORT).show()
         }
 
-        // Vitrin Turu & İzin Sihirbazı
+        // Önizleme ve İzin Kontrolü
         findViewById<Button>(R.id.btnStartTour).setOnClickListener { startShowcaseTour() }
         findViewById<Button>(R.id.btnPermWizard).setOnClickListener {
             permWizardStep = 0
@@ -1013,6 +1016,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         // Switchler
         wireSwitch(R.id.swLiquidGlass, { CapsulePrefs.isLiquidGlass(this) }, { CapsulePrefs.setLiquidGlass(this, it) })
         wireSwitch(R.id.swExpAnim, { CapsulePrefs.isExperimentalAnim(this) }, { CapsulePrefs.setExperimentalAnim(this, it) })
+        findViewById<Button>(R.id.btnMotionMode)?.setOnClickListener {
+            val next = (CapsulePrefs.getMotionMode(this) + 1) % MotionMode.values().size
+            CapsulePrefs.setMotionMode(this, next)
+            val label = CapsuleMotionEngine.modeLabel(next)
+            (it as Button).text = "Hareket Modu: $label"
+            Toast.makeText(this, "Hareket modu: $label", Toast.LENGTH_SHORT).show()
+        }
         wireSwitch(R.id.swHaptic, { CapsulePrefs.isHapticEnabled(this) }, { CapsulePrefs.setHapticEnabled(this, it) })
         wireSwitch(R.id.swNightAmoled, { CapsulePrefs.isNightAmoled(this) }, { CapsulePrefs.setNightAmoled(this, it) })
         wireSwitch(R.id.swCinemaHide, { CapsulePrefs.isCinemaHide(this) }, { CapsulePrefs.setCinemaHide(this, it) })
@@ -1238,6 +1248,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         findViewById<SwitchMaterial>(R.id.swLiquidGlass).isChecked = CapsulePrefs.isLiquidGlass(this)
         findViewById<SwitchMaterial>(R.id.swExpAnim).isChecked = CapsulePrefs.isExperimentalAnim(this)
+        findViewById<Button>(R.id.btnMotionMode)?.text = "Hareket Modu: ${CapsuleMotionEngine.modeLabel(CapsulePrefs.getMotionMode(this))}"
         findViewById<SwitchMaterial>(R.id.swHaptic).isChecked = CapsulePrefs.isHapticEnabled(this)
         findViewById<SwitchMaterial>(R.id.swFocusMode).isChecked = CapsulePrefs.isFocusMode(this)
         findViewById<SwitchMaterial>(R.id.swNetSpeed).isChecked = CapsulePrefs.isNetSpeed(this)
@@ -1435,7 +1446,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         steps.forEachIndexed { idx, (label, action) ->
             val stepRunnable = Runnable {
                 if (isFinishing || isDestroyed || !CapsuleStateBus.tourActive) return@Runnable
-                banner.text = "Demo Önizleme (Simülasyon): $label"
+                banner.text = "Önizleme: $label"
                 action()
                 if (idx == steps.lastIndex) {
                     val endRunnable = Runnable {
@@ -1586,7 +1597,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         """.trimIndent()
 
         AlertDialog.Builder(this)
-            .setTitle("Pulse v4 Kullanım Kılavuzu")
+            .setTitle("Pulse v5.2 Kullanım Kılavuzu")
             .setMessage(guideText)
             .setPositiveButton("Anladım", null)
             .show()

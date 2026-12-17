@@ -151,4 +151,35 @@ class PulseCoreUnitTest {
         assertTrue(ThemeRegistry.getIslandTheme(99).id in 0..13)
         assertTrue(ThemeRegistry.getMenuLayout(-1).id in 0..4)
     }
+
+    @Test
+    fun `v5_2 MotionMode fromId resolves all modes and defaults safely`() {
+        assertEquals(MotionMode.BALANCED, MotionMode.fromId(0))
+        assertEquals(MotionMode.FLUID, MotionMode.fromId(1))
+        assertEquals(MotionMode.MINIMAL, MotionMode.fromId(2))
+        assertEquals(MotionMode.DYNAMIC, MotionMode.fromId(3))
+        assertEquals(MotionMode.BALANCED, MotionMode.fromId(-1))
+        assertEquals(MotionMode.BALANCED, MotionMode.fromId(99))
+    }
+
+    @Test
+    fun `v5_2 MotionSpec differentiates modes and keeps MINIMAL lightweight`() {
+        val balanced = CapsuleMotionEngine.resolveBaseSpec(MotionMode.BALANCED)
+        val fluid = CapsuleMotionEngine.resolveBaseSpec(MotionMode.FLUID)
+        val minimal = CapsuleMotionEngine.resolveBaseSpec(MotionMode.MINIMAL)
+        val dynamic = CapsuleMotionEngine.resolveBaseSpec(MotionMode.DYNAMIC)
+
+        assertFalse(minimal.useSpring)
+        assertFalse(minimal.useStagger)
+        assertFalse(minimal.useHalo)
+        assertEquals(0L, minimal.staggerStepMs)
+        assertEquals(0L, minimal.collapseFadeMs)
+
+        assertTrue(fluid.useSpring && dynamic.useSpring)
+        assertTrue(fluid.stiffness != dynamic.stiffness)
+        assertTrue(fluid.dampingRatio != dynamic.dampingRatio)
+        assertTrue(fluid.expandDurationMs > minimal.expandDurationMs)
+        assertTrue(balanced.expandDurationMs > balanced.revealDurationMs)
+        assertTrue(dynamic.expandDurationMs > dynamic.revealDurationMs)
+    }
 }
