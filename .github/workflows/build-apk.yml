@@ -29,6 +29,16 @@ jobs:
       - name: Run Android Lint (Debug)
         run: gradle lintDebug --no-daemon
 
+      - name: Upload Lint Report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulse-v5.1-Lint-Report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if-no-files-found: ignore
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 

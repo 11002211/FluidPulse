@@ -65,20 +65,49 @@ object LocalLanSync {
 
     fun deviceDisplayName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
 
-    private fun hmacHex(secret: String, data: String): String {
+    internal fun hmacHex(secret: String, data: String): String {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
         return mac.doFinal(data.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
+    internal fun canonicalizeValue(value: Any?): String {
+        return when (value) {
+            null, JSONObject.NULL -> "null"
+            is JSONObject -> canonicalPayload(value)
+            is JSONArray -> {
+                val parts = mutableListOf<String>()
+                for (i in 0 until value.length()) {
+                    parts.add(canonicalizeValue(value.opt(i)))
+                }
+                "[${parts.joinToString(",")}]"
+            }
+            is String -> JSONObject.quote(value)
+            is Number, is Boolean -> value.toString()
+            else -> JSONObject.quote(value.toString())
+        }
+    }
+
+    internal fun canonicalPayload(payload: JSONObject): String {
+        val keys = mutableListOf<String>()
+        val it = payload.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            if (k != "sig") keys.add(k)
+        }
+        keys.sort()
+        return "{${keys.joinToString(",") { k -> "${JSONObject.quote(k)}:${canonicalizeValue(payload.opt(k))}" }}}"
+    }
+
     fun signRequest(ctx: Context, payload: JSONObject): JSONObject {
-        val cmd = payload.optString("cmd", "SNAPSHOT")
         val ts = System.currentTimeMillis()
         val nonce = UUID.randomUUID().toString().replace("-", "").take(16)
-        val key = CapsulePrefs.getLanPairKey(ctx)
-        val sig = hmacHex(key, "$cmd|$ts|$nonce")
+        payload.remove("sig")
         payload.put("ts", ts)
         payload.put("nonce", nonce)
+        val key = CapsulePrefs.getLanPairKey(ctx)
+        val canonical = canonicalPayload(payload)
+        val sig = hmacHex(key, canonical)
         payload.put("sig", sig)
         return payload
     }
@@ -92,7 +121,7 @@ object LocalLanSync {
         val now = System.currentTimeMillis()
         if (abs(now - ts) > TIMESTAMP_WINDOW_MS) return false
 
-        val expected = hmacHex(CapsulePrefs.getLanPairKey(ctx), "$cmd|$ts|$nonce")
+        val expected = hmacHex(CapsulePrefs.getLanPairKey(ctx), canonicalPayload(req))
         val sigOk = MessageDigest.isEqual(
             sig.toByteArray(Charsets.UTF_8),
             expected.toByteArray(Charsets.UTF_8)
