@@ -1,19 +1,24 @@
-# FluidPulse Spotify — Oppo A54 (4G) Kurulum Rehberi
+# Pulse 6
 
-Bu proje, **Oppo A54 4G (MediaTek Helio P35 / PowerVR GE8320 / ColorOS)** üzerinde **Spotify** çalarken diğer tüm uygulamaların üzerinde şeffaf olarak çalışabilen, **OpenGL ES 3.0 Navier-Stokes sıvı mekaniği** tabanlı bir müzik görselleştirici uygulamasıdır.
+Android 8 ve üstü için bildirim, müzik ve cihaz durumunu diğer uygulamaların üstünde gösteren dinamik ada.
 
-## Öne Çıkan Özellikler
-- **PowerVR GE8320 Optimizasyonu:** `GL_RGBA8` sabit nokta (fixed-point) hız/basınç kodlaması ile sürücü hatası riski olmadan düşük GPU yükü ve 40 FPS dengeli mod.
-- **İstediğin Yere Taşı & Hayalet Modu:** Başlattıktan sonra sıvıyı parmağınla ekranın istediğin noktasına sürükle; ardından **Dokunmayı Arkaya Geçir (Hayalet Mod)** anahtarını açarak WhatsApp, Instagram veya oyunlarda dokunmalarını engellemeden akışkan tepkiyi izle.
-- **4 Farklı Sıvı Şekli:** Nebula Girdabı, Bas Halkası (Halo), İkiz Akım (Twin Jets) ve Plazma Alevi.
-- **Akıllı Pil Koruması:** Spotify duraklatıldığında FPS otomatik olarak 12 FPS'e düşer.
+## Başlangıç
 
-## Android Studio ile APK Derleme
-1. Bu klasörü çıkartın ve **Android Studio** ile `Open` diyerek açın.
-2. Gradle senkronizasyonunun tamamlanmasını bekleyin.
-3. Oppo A54 telefonunuzda **Ayarlar > Telefon Hakkında > Sürüm > Derleme Numarası** üzerine 7 kez dokunup **Geliştirici Seçenekleri > USB Hata Ayıklama**'yı açın.
-4. Telefonu USB ile bağlayıp **Run (▶)** tuşuna basın veya **Build > Build Bundle(s) / APK(s) > Build APK(s)** ile `.apk` dosyasını oluşturup telefonunuza yükleyin.
+1. Ana ekranda örnek adaya dokunarak mini ve geniş görünümü dene. Ada turu, sistem bildirimlerine erişmeden çalışır.
+2. **İzinler** bölümünden diğer uygulamaların üzerinde gösterme iznini ver. Medya oturumları ve bildirimler için Android bildirim erişimini ayrıca aç. Adım sayacı ve fener izinleri isteğe bağlıdır. Bu izinler yalnızca ilgili donanım varsa listelenir.
+3. Sağ üst anahtarı açıp ana ekrana dön. Uygulama içindeyken ada varsayılan olarak gizlenir. Ayarlardan dokunma alanını görünür yapabilirsin.
+4. Mini adaya dokunarak genişlet, yukarı kaydırarak gizle. Müzikte yatay kaydırma parça değiştirir. Bildirime dokunmak ilgili uygulamayı açar. Aşağı kaydırma ayrıntıları gösterir.
 
-## Oppo A54 (ColorOS) İçin Önemli Ayarlar
-- Uygulama içinden **Üstte Göster** ve **Ses Analizi** izinlerini verin.
-- ColorOS'in arka planda servisi kapatmaması için **Oppo Pil Optimizasyonunu Kapat** butonuna basın ve **Uygulama Yönetimi > FluidPulse Spotify > Pil Kullanımı** altından *"Arka plan etkinliğine izin ver"* seçeneğini aktif edin.
+**Cam efekti.** Android 12 ve üstünde sistem destekliyorsa tek parçalı ada penceresinde arka plan bulanıklığı kullanılır. Android 11, güç tasarrufu ve üretici kısıtlamaları için katmanlı yarı saydam yüzey, kenar ışığı ve albüm renkleri bulunur. Tam siyah temada cam kapalıdır. Pulse ekran görüntüsü almaz.
+
+**Cihazlar.** Her iki cihazda yerel eşitlemeyi etkinleştir, aynı özel anahtarı kaydet (en az 16 karakter) ve servisi çalıştır. Eşleştirme anahtarı JSON yedeğine eklenmez. Yalnızca güvenilen özel ağda kullan. Yerel ağ aktarımları uçtan uca şifreli değildir. Dosya ve uzaktan komut kabulü ayrı ayarlardır.
+
+## Derleme
+
+JDK 17, Gradle 8.11.1, Android SDK 36 ve Build Tools 35.0.0 ile proje kökünde çalıştır.
+
+```sh
+gradle testDebugUnitTest lintDebug assembleDebug assembleRelease
+```
+
+GitHub Actions ayrıca testleri, Lint ve R8 denetimlerini çalıştırır. Kurulabilir geliştirme paketi app/build/outputs/apk/debug/app-debug.apk içindedir. Release çıktısı imzasızdır. Farklı imzalı APK mevcut kurulumun üzerine yüklenemez. Ayarları ve kayıtları silmeden önce yedekle.

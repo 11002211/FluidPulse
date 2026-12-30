@@ -5,7 +5,7 @@
     android:background="@drawable/bg_widget_dark"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -18,7 +18,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Pulse Çift Cihaz"
+            android:text="@string/pulse_tv_widget_title_text"
             android:textColor="#94A3B8"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -26,14 +26,14 @@
         <Button
             android:id="@+id/btnWidgetSync"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:backgroundTint="#22C55E"
+            android:layout_height="36dp"
+            android:backgroundTint="#74E8D3"
             android:minWidth="0dp"
             android:paddingStart="10dp"
             android:paddingTop="0dp"
             android:paddingEnd="10dp"
             android:paddingBottom="0dp"
-            android:text="Eşitle"
+            android:text="@string/pulse_btn_widget_sync_text"
             android:textAllCaps="false"
             android:textColor="#0B0E13"
             android:textSize="11sp"
@@ -51,8 +51,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Bu Cihaz: --%"
-            android:textColor="#22C55E"
+            android:text="@string/pulse_tv_widget_local_text"
+            android:textColor="#74E8D3"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -62,8 +62,8 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="end"
-            android:text="Diğer: --%"
-            android:textColor="#38BDF8"
+            android:text="@string/pulse_tv_widget_remote_text"
+            android:textColor="#9FBFFF"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>

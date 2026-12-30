@@ -10,16 +10,25 @@ import android.service.quicksettings.TileService
 import android.widget.Toast
 
 class CapsuleTileService : TileService() {
+    private val statusListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == CapsulePrefs.KEY_RUNNING) updateTileState()
+    }
+    override fun onStopListening() {
+        CapsulePrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(statusListener)
+        super.onStopListening()
+    }
+
     override fun onStartListening() {
         super.onStartListening()
+        CapsulePrefs.prefs(this).registerOnSharedPreferenceChangeListener(statusListener)
         updateTileState()
     }
 
     override fun onClick() {
         super.onClick()
-        val running = CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)
+        val running = CapsuleService.running
         if (running) {
-            startService(Intent(this, CapsuleService::class.java).apply { action = CapsuleService.ACTION_STOP })
+            stopService(Intent(this, CapsuleService::class.java))
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Önce uygulama içinden 'Üstte Gösterme' iznini verin.", Toast.LENGTH_LONG).show()
@@ -55,7 +64,7 @@ class CapsuleTileService : TileService() {
     private fun updateTileState() {
         val t = qsTile ?: return
         val hasOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        val running = hasOverlay && CapsulePrefs.prefs(this).getBoolean(CapsulePrefs.KEY_RUNNING, false)
+        val running = hasOverlay && CapsuleService.running
         t.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = when {
             !hasOverlay -> "Pulse (İzin Gerekli)"

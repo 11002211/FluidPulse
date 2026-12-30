@@ -41,7 +41,7 @@ object ThemeRegistry {
 
     val menuLayouts = listOf(
         MenuLayoutSpec(0, "Klasik Liste & Kartlar", "Tam genişlikte standart kart düzeni"),
-        MenuLayoutSpec(1, "Bento Grid", "Yuvarlak köşeli, 2 sütunlu modern kutucuk düzeni"),
+        MenuLayoutSpec(1, "Bento Grid", "İkonlu profiller ve çift sütunlu cihaz kartları"),
         MenuLayoutSpec(2, "Kompakt Pro Dashboard", "Daraltılmış boşluklarla tek ekranda yoğun veri"),
         MenuLayoutSpec(3, "Yüzen Cam Hap Menü", "Alt gezinme çubuğunu havada süzülen cam hap yapar"),
         MenuLayoutSpec(4, "Sade / Odak Modu", "Gelişmiş teknik kartları gizleyen yalın görünüm")
@@ -157,7 +157,7 @@ object ThemeRegistry {
         val monetBar = resolveMonetSurface(ctx, 0xFF161B26.toInt())
         val monetCard = resolveMonetCard(ctx, 0xFF1D2433.toInt())
         return listOf(
-            InAppThemeSpec(0, "Obsidian Steel (Varsayılan)", 0xFF0B0D11.toInt(), 0xFF12151C.toInt(), 0xFF171B24.toInt(), 0xFF212735.toInt(), 0xFF2C3446.toInt(), 0xFF60A5FA.toInt(), 0xFFF8FAFC.toInt(), 0xFF94A3B8.toInt()),
+            InAppThemeSpec(0, "Lagün (Varsayılan)", 0xFF080F18.toInt(), 0xFF101B29.toInt(), 0xFF132032.toInt(), 0xFF203249.toInt(), 0xFF263B50.toInt(), 0xFF74E8D3.toInt(), 0xFFF8FAFC.toInt(), 0xFF94A3B8.toInt()),
             InAppThemeSpec(1, "Pure AMOLED Black", 0xFF000000.toInt(), 0xFF050608.toInt(), 0xFF0B0D11.toInt(), 0xFF141820.toInt(), 0xFF272D38.toInt(), 0xFF38BDF8.toInt(), 0xFFFFFFFF.toInt(), 0xFF94A3B8.toInt()),
             InAppThemeSpec(2, "Titanium Light (Açık Mod)", 0xFFEFF3F8.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFFE2E8F0.toInt(), 0xFFCBD5E1.toInt(), 0xFF2563EB.toInt(), 0xFF0F172A.toInt(), 0xFF475569.toInt(), isLight = true),
             InAppThemeSpec(3, "Nordic Frost (Buzul Lacivert)", 0xFF091628.toInt(), 0xFF0E213B.toInt(), 0xFF132C4D.toInt(), 0xFF1B3B66.toInt(), 0xFF2B558C.toInt(), 0xFF38BDF8.toInt(), 0xFFF0F9FF.toInt(), 0xFF93C5FD.toInt()),

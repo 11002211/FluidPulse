@@ -5,7 +5,7 @@
     android:background="#000000"
     android:gravity="center"
     android:orientation="horizontal"
-    android:padding="28dp">
+    android:padding="18dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -17,7 +17,7 @@
         <TextClock
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:format24Hour="HH:mm"
+            android:format12Hour="h:mm a" android:format24Hour="HH:mm" android:fontFamily="sans-serif-light" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="32sp" android:autoSizeMaxTextSize="92sp" android:gravity="center" android:maxLines="1"
             android:textColor="#F8FAFC"
             android:textSize="76sp"
             android:textStyle="bold" />
@@ -25,8 +25,8 @@
         <TextClock
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:format24Hour="EEEE, d MMM"
-            android:textColor="#64748B"
+            android:format12Hour="EEEE, d MMM" android:format24Hour="EEEE, d MMM"
+            android:textColor="#ABC2DF"
             android:textSize="18sp" />
     </LinearLayout>
 
@@ -41,8 +41,8 @@
             android:id="@+id/tvStandByBattery"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="%85 ⚡"
-            android:textColor="#22C55E"
+            android:text="@string/pulse_tv_stand_by_battery_text"
+            android:textColor="#74E8D3"
             android:textSize="48sp"
             android:textStyle="bold" />
 
@@ -53,7 +53,7 @@
             android:layout_marginTop="12dp"
             android:ellipsize="end"
             android:maxLines="2"
-            android:text="Müzik Çalmıyor"
+            android:text="@string/pulse_tv_stand_by_track_text"
             android:textColor="#CBD5E1"
             android:textSize="17sp" />
 
@@ -63,7 +63,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:backgroundTint="#1E293B"
-            android:text="Kapat"
+            android:text="@string/pulse_btn_stand_by_close_text"
             android:textAllCaps="false"
             android:textColor="#E2E8F0" />
     </LinearLayout>

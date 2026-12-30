@@ -14,6 +14,7 @@ object CapsulePrefs {
     const val KEY_CANCEL_SYS_NOTIF = "cancel_sys_notif"
     const val KEY_PREVIEW_TOUCH = "preview_touch_zone"
     const val KEY_GLASS_STYLE = "glass_style"
+    const val KEY_FROST = "glass_frost"
     const val KEY_LIQUID_GLASS = "liquid_glass"
     const val KEY_EXP_ANIM = "experimental_anim"
     const val KEY_VOLUME_CAPSULE = "volume_capsule"
@@ -122,6 +123,8 @@ object CapsulePrefs {
     fun isGlassStyle(ctx: Context) = safeBool(ctx, KEY_GLASS_STYLE, true)
     fun setGlassStyle(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_GLASS_STYLE, v).apply()
 
+    fun frost(ctx: Context) = safeInt(ctx, KEY_FROST, 52).coerceIn(0, 100)
+    fun setFrost(ctx: Context, value: Int) = prefs(ctx).edit().putInt(KEY_FROST, value.coerceIn(0,100)).apply()
     fun isLiquidGlass(ctx: Context) = safeBool(ctx, KEY_LIQUID_GLASS, true)
 
     fun isEcoMode(ctx: Context): Boolean {
@@ -145,7 +148,7 @@ object CapsulePrefs {
     fun isLanSyncEnabled(ctx: Context) = safeBool(ctx, KEY_LAN_SYNC, false)
     fun setLanSyncEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_LAN_SYNC, v).apply()
 
-    fun getAutoHideSec(ctx: Context) = safeInt(ctx, KEY_AUTO_HIDE_SEC, 5)
+    fun getAutoHideSec(ctx: Context) = safeInt(ctx, KEY_AUTO_HIDE_SEC, 5).coerceIn(3,20)
     fun setAutoHideSec(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_AUTO_HIDE_SEC, v).apply()
 
     fun getAnimSpeed(ctx: Context) = safeInt(ctx, KEY_ANIM_SPEED, 1)
@@ -160,7 +163,7 @@ object CapsulePrefs {
     fun getDotLongAction(ctx: Context) = safeInt(ctx, KEY_DOT_LONG_ACTION, 0)
     fun setDotLongAction(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_DOT_LONG_ACTION, v).apply()
 
-    fun getChargeTargetPct(ctx: Context) = safeInt(ctx, KEY_CHARGE_TARGET, 85)
+    fun getChargeTargetPct(ctx: Context) = safeInt(ctx, KEY_CHARGE_TARGET, 85).coerceIn(50,100)
     fun setChargeTargetPct(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CHARGE_TARGET, v).apply()
 
     fun getVipKeywords(ctx: Context) = safeStr(ctx, KEY_VIP_KEYWORDS, "")
@@ -168,7 +171,7 @@ object CapsulePrefs {
 
     fun getPosX(ctx: Context, landscape: Boolean = false): Int {
         val k = if (landscape) KEY_POS_X_LAND else KEY_POS_X
-        val def = if (landscape) (ctx.resources.displayMetrics.widthPixels / 2 - 220).coerceAtLeast(16) else 16
+        val def = (ctx.resources.displayMetrics.widthPixels - getCapWidthDp(ctx) * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(0) / 2
         return safeInt(ctx, k, def)
     }
     fun setPosX(ctx: Context, v: Int, landscape: Boolean = false) {
@@ -186,8 +189,8 @@ object CapsulePrefs {
     }
 
     fun getCapWidthDp(ctx: Context): Int {
-        val def = if (ctx.resources.configuration.smallestScreenWidthDp >= 600) 248 else 192
-        return safeInt(ctx, KEY_CAP_WIDTH, def)
+        val def = if (ctx.resources.configuration.smallestScreenWidthDp >= 600) 272 else 224
+        return safeInt(ctx, KEY_CAP_WIDTH, def).coerceIn(140,360)
     }
     fun setCapWidthDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_CAP_WIDTH, v).apply()
 
@@ -209,10 +212,10 @@ object CapsulePrefs {
     fun getMenuLayoutMode(ctx: Context) = safeInt(ctx, KEY_MENU_LAYOUT_MODE, 0).coerceIn(0, 4)
     fun setMenuLayoutMode(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_MENU_LAYOUT_MODE, v.coerceIn(0, 4)).apply()
 
-    fun getMiniIslandTheme(ctx: Context) = safeInt(ctx, KEY_MINI_ISLAND_THEME, 2).coerceIn(0, 13)
+    fun getMiniIslandTheme(ctx: Context) = safeInt(ctx, KEY_MINI_ISLAND_THEME, 12).coerceIn(0, 13)
     fun setMiniIslandTheme(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_MINI_ISLAND_THEME, v.coerceIn(0, 13)).apply()
 
-    fun getExpIslandTheme(ctx: Context) = safeInt(ctx, KEY_EXP_ISLAND_THEME, 3).coerceIn(0, 13)
+    fun getExpIslandTheme(ctx: Context) = safeInt(ctx, KEY_EXP_ISLAND_THEME, 13).coerceIn(0, 13)
     fun setExpIslandTheme(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_EXP_ISLAND_THEME, v.coerceIn(0, 13)).apply()
 
     fun getIconStyle(ctx: Context) = safeInt(ctx, KEY_ICON_STYLE, 0)
@@ -272,7 +275,7 @@ object CapsulePrefs {
     fun isBtAutoVol(ctx: Context) = safeBool(ctx, KEY_BT_AUTO_VOL, false)
     fun setBtAutoVol(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_BT_AUTO_VOL, v).apply()
 
-    fun getBtVolPct(ctx: Context) = safeInt(ctx, KEY_BT_VOL_PCT, 45)
+    fun getBtVolPct(ctx: Context) = safeInt(ctx, KEY_BT_VOL_PCT, 45).coerceIn(0,100)
     fun setBtVolPct(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_BT_VOL_PCT, v).apply()
 
     fun isBootAutoStart(ctx: Context) = safeBool(ctx, KEY_BOOT_AUTO, false)
@@ -340,7 +343,7 @@ object CapsulePrefs {
     fun exportAllToJson(ctx: Context): String {
         val obj = JSONObject()
         for ((k, v) in prefs(ctx).all) {
-            if (k == KEY_TIMELINE_JSON || k == KEY_MUTED_MAP || k == KEY_DEVICE_UUID || k == KEY_RUNNING) continue
+            if (k == KEY_LAN_PAIR_KEY || k == KEY_TIMELINE_JSON || k == KEY_MUTED_MAP || k == KEY_DEVICE_UUID || k == KEY_RUNNING) continue
             obj.put(k, v)
         }
         return obj.toString(2)
@@ -353,7 +356,7 @@ object CapsulePrefs {
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
-                if (k == KEY_DEVICE_UUID || k == KEY_RUNNING) continue
+                if (k in setOf(KEY_DEVICE_UUID, KEY_LAN_PAIR_KEY, KEY_LAN_ALLOW_REMOTE, KEY_LAN_ALLOW_FILES, KEY_LAN_SYNC, KEY_RUNNING)) continue
                 when (val v = obj.get(k)) {
                     is Boolean -> ed.putBoolean(k, v)
                     is Int -> ed.putInt(k, v)

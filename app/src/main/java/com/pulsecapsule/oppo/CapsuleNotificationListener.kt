@@ -48,7 +48,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             pLow.contains("deezer") ||
             pLow.contains("apple.android.music")
 
-        if (isMediaPkg) {
+        if (sbn.notification.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true || (isMediaPkg && sbn.isOngoing)) {
             refreshNow(this)
             return
         }
@@ -60,12 +60,13 @@ class CapsuleNotificationListener : NotificationListenerService() {
         val extras = notif.extras ?: return
 
         // Arama algılama
-        if (notif.category == Notification.CATEGORY_CALL || pkg.contains("incallui") || pkg.contains("dialer")) {
+        if (notif.category == Notification.CATEGORY_CALL || (sbn.isOngoing && pkg.contains("incallui"))) {
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "Arama"
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
             CapsuleStateBus.callText = if (text.isNotEmpty()) "$title • $text" else title
-            CapsuleStateBus.callExpiresAt = System.currentTimeMillis() + 8000L
-            CapsulePrefs.appendTimeline(this, "Arama", CapsuleStateBus.callText)
+            CapsuleStateBus.callNotifKey = sbn.key
+            CapsuleStateBus.callExpiresAt = System.currentTimeMillis() + if (sbn.isOngoing) 14_400_000L else 30_000L
+            CapsulePrefs.appendTimeline(this, "Arama", "Arama bildirimi")
             CapsuleStateBus.notifyChanged(triggerReveal = true)
             return
         }
@@ -129,6 +130,8 @@ class CapsuleNotificationListener : NotificationListenerService() {
 
             // Akıllı Kod (OTP) Yakalayıcı (Deneysel)
             val foundOtp = if (CapsulePrefs.isSmartOtpEnabled(this)) extractOtpCode(rawTitle, rawText) else ""
+            CapsuleStateBus.otpCode = ""
+            CapsuleStateBus.otpExpiresAt = 0L
             if (foundOtp.isNotEmpty()) {
                 CapsuleStateBus.otpCode = foundOtp
                 CapsuleStateBus.otpExpiresAt = System.currentTimeMillis() + 10_000L
@@ -141,16 +144,16 @@ class CapsuleNotificationListener : NotificationListenerService() {
             val combinedLower = "$rawTitle $rawText".lowercase()
             val isVip = vipKeys.any { combinedLower.contains(it) }
 
-            val masked = CapsulePrefs.isPrivacyMask(this) && !isVip
+            val masked = CapsulePrefs.isPrivacyMask(this)
             val showTitle = when {
                 foundOtp.isNotEmpty() && masked -> "${appShortName(pkg)} • Doğrulama Kodu"
-                foundOtp.isNotEmpty() -> "Doğrulama Kodu: $foundOtp"
+                foundOtp.isNotEmpty() -> "Doğrulama kodu"
                 masked -> appShortName(pkg)
                 else -> rawTitle
             }
             val showText = when {
-                foundOtp.isNotEmpty() && masked -> "Gizlilik aktif • Kopyalamak için dokunun"
-                foundOtp.isNotEmpty() -> "Kopyalamak için dokunun"
+                foundOtp.isNotEmpty() && masked -> "Gizlilik aktif • Kopyalamak için genişletin"
+                foundOtp.isNotEmpty() -> "Kopyalamak için genişletin"
                 masked -> "Yeni Bildirim"
                 else -> rawText
             }
@@ -228,6 +231,9 @@ class CapsuleNotificationListener : NotificationListenerService() {
         }
         if (key == CapsuleStateBus.notifKey && CapsuleStateBus.notifKey.isNotEmpty()) {
             CapsuleStateBus.notifKey = ""
+            CapsuleStateBus.otpCode = ""
+            CapsuleStateBus.otpExpiresAt = 0L
+            CapsuleStateBus.notifIntent = null
             CapsuleStateBus.notifExpiresAt = 0L
             removedChanged = true
         }
@@ -246,7 +252,7 @@ class CapsuleNotificationListener : NotificationListenerService() {
             CapsuleStateBus.downloadExpiresAt = 0L
             dirty = true
         }
-        if (dirty) {
+        if (dirty || removedChanged) {
             CapsuleStateBus.notifyChanged(triggerReveal = false)
         }
     }
@@ -339,10 +345,13 @@ class CapsuleNotificationListener : NotificationListenerService() {
             val appCtx = ctx.applicationContext
             if (controllers.isNullOrEmpty()) {
                 unregisterActiveCallback()
-                val wasPlaying = CapsuleStateBus.isPlaying
+                CapsuleStateBus.trackTitle = ""
+                CapsuleStateBus.trackArtist = ""
+                CapsuleStateBus.trackDurationMs = 0
+                CapsuleStateBus.albumArt = null
                 CapsuleStateBus.isPlaying = false
                 CapsuleStateBus.activeController = null
-                CapsuleStateBus.notifyChanged(triggerReveal = wasPlaying, isTrackChange = false)
+                CapsuleStateBus.notifyChanged(triggerReveal = false, isTrackChange = false)
                 return
             }
             // Önce gerçekten oynayan oturumu seç (duraklatılmış Spotify yerine aktif çalan uygulamaya öncelik ver)
@@ -367,9 +376,10 @@ class CapsuleNotificationListener : NotificationListenerService() {
             val pb = ctrl.playbackState
             val nowPlaying = pb?.state == PlaybackState.STATE_PLAYING
 
-            if (registeredController != ctrl || registeredCallback == null) {
+            if (registeredController?.sessionToken != ctrl.sessionToken || registeredCallback == null) {
                 unregisterActiveCallback()
                 val cb = object : MediaController.Callback() {
+                    override fun onSessionDestroyed() { refreshNow(appCtx) }
                     override fun onPlaybackStateChanged(state: PlaybackState?) {
                         refreshNow(appCtx)
                     }
@@ -392,7 +402,13 @@ class CapsuleNotificationListener : NotificationListenerService() {
             }
 
             val meta = ctrl.metadata
-            var newTitle = prevTitle
+            var newTitle = ""
+            if (meta == null) {
+                CapsuleStateBus.trackTitle = ""
+                CapsuleStateBus.trackArtist = ""
+                CapsuleStateBus.trackDurationMs = 0
+                CapsuleStateBus.albumArt = null
+            }
             if (meta != null) {
                 newTitle = meta.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
                 CapsuleStateBus.trackTitle = newTitle

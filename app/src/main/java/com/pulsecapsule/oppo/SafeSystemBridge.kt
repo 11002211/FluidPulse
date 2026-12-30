@@ -238,23 +238,6 @@ object SafeSystemBridge {
         }
     }
 
-    fun applyLiquidGlassWindowBlur(wm: WindowManager, root: View, params: WindowManager.LayoutParams, enabled: Boolean, radiusPx: Int = 18) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                val crossBlurAllowed = try { wm.isCrossWindowBlurEnabled } catch (_: Exception) { true }
-                val active = enabled && crossBlurAllowed
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-                params.blurBehindRadius = if (active) radiusPx else 0
-                if (active) {
-                    params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                } else {
-                    params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                }
-                wm.updateViewLayout(root, params)
-            } catch (_: Exception) {}
-        }
-    }
-
     private fun blendColor(base: Int, tint: Int, ratio: Float): Int {
         val inv = 1f - ratio
         val r = (Color.red(base) * inv + Color.red(tint) * ratio).toInt().coerceIn(0, 255)
@@ -282,30 +265,29 @@ object SafeSystemBridge {
         opacityPct: Int,
         nightAmoled: Boolean,
         ambientTintColor: Int = 0,
-        isExpanded: Boolean = false
+        isExpanded: Boolean = false,
+        album: Bitmap? = null
     ): Drawable {
         val islandId = if (isExpanded) CapsulePrefs.getExpIslandTheme(ctx) else CapsulePrefs.getMiniIslandTheme(ctx)
         val spec = ThemeRegistry.getIslandTheme(islandId)
 
-        val alphaTop = when {
-            nightAmoled || islandId == 0 -> 248
-            isLiquid -> ((opacityPct * 208) / 100).coerceIn(68, 224)
-            else -> ((opacityPct * 244) / 100).coerceIn(90, 250)
+        if (isLiquid && !nightAmoled && islandId != 0) {
+            return PrismGlass(spec, cornerPx, borderWidthPx.coerceAtLeast(1).toFloat(),
+                opacityPct, if (ambientTintColor != 0) ambientTintColor else colors.firstOrNull() ?: 0,
+                CapsulePrefs.frost(ctx),album)
         }
-        val alphaBot = (alphaTop * 0.88f).toInt().coerceIn(54, 248)
-
-        var colTop = if (nightAmoled) Color.argb(alphaTop, 3, 4, 7) else Color.argb(
-            alphaTop,
-            Color.red(spec.topColor),
-            Color.green(spec.topColor),
-            Color.blue(spec.topColor)
-        )
-        var colBot = if (nightAmoled) Color.argb(alphaBot, 1, 2, 4) else Color.argb(
-            alphaBot,
-            Color.red(spec.botColor),
-            Color.green(spec.botColor),
-            Color.blue(spec.botColor)
-        )
+        if (nightAmoled || islandId == 0) {
+            return GradientDrawable().apply {
+                cornerRadius = cornerPx
+                setColor(Color.BLACK)
+                setStroke(borderWidthPx, 0xff27272a.toInt())
+            }
+        }
+        // Leave enough contrast for a light island over a dark app, and vice versa.
+        val alphaTop = 168 + (opacityPct.coerceIn(15, 95) - 15)
+        val alphaBot = (alphaTop + 6).coerceAtMost(255)
+        var colTop = androidx.core.graphics.ColorUtils.setAlphaComponent(spec.topColor, alphaTop)
+        var colBot = androidx.core.graphics.ColorUtils.setAlphaComponent(spec.botColor, alphaBot)
 
         val rawAlbum = when {
             ambientTintColor != 0 -> ambientTintColor
@@ -314,9 +296,9 @@ object SafeSystemBridge {
         }
         val vibrantAlbum = if (rawAlbum != 0) boostColorVibrancy(rawAlbum) else 0
 
-        if (vibrantAlbum != 0 && !nightAmoled && islandId != 0 && !spec.isLight) {
-            val ratioTop = if (spec.isAdaptiveAlbum) 0.65f else 0.16f
-            val ratioBot = if (spec.isAdaptiveAlbum) 0.42f else 0.08f
+        if (vibrantAlbum != 0 && !spec.isLight) {
+            val ratioTop = if (spec.isAdaptiveAlbum) 0.34f else 0.12f
+            val ratioBot = if (spec.isAdaptiveAlbum) 0.22f else 0.08f
             colTop = blendColor(colTop, vibrantAlbum, ratioTop)
             colBot = blendColor(colBot, vibrantAlbum, ratioBot)
         }
@@ -327,10 +309,8 @@ object SafeSystemBridge {
         }
 
         val strokeAlpha = when {
-            nightAmoled -> 90
             spec.isAdaptiveAlbum && vibrantAlbum != 0 -> 235
             spec.isNeon -> 230
-            isLiquid -> 150
             else -> 170
         }
         val strokeCol = Color.argb(
@@ -349,8 +329,8 @@ object SafeSystemBridge {
             setStroke(effectiveBorderW, strokeCol)
         }
 
-        if (!nightAmoled && ((spec.isAdaptiveAlbum && vibrantAlbum != 0) || (spec.borderColors.size >= 2 && (spec.isNeon || spec.id == 3)))) {
-            val rimAlphaTop = if (spec.isLight) 0x55 else if (spec.isAdaptiveAlbum) 0x58 else if (isLiquid) 0x42 else 0x2A
+        if ((spec.isAdaptiveAlbum && vibrantAlbum != 0) || (spec.borderColors.size >= 2 && (spec.isNeon || spec.id == 3))) {
+            val rimAlphaTop = if (spec.isAdaptiveAlbum) 0x38 else 0x2A
             val b0 = if (spec.isAdaptiveAlbum && vibrantAlbum != 0) vibrantAlbum else spec.borderColors[0]
             val b1 = if (spec.isAdaptiveAlbum && colors.size >= 2) boostColorVibrancy(colors.last()) else spec.borderColors.last()
             val accentRim = GradientDrawable(
@@ -365,7 +345,7 @@ object SafeSystemBridge {
             return android.graphics.drawable.LayerDrawable(arrayOf(body, accentRim))
         }
 
-        val rimAlphaTop = if (nightAmoled) 0x12 else if (spec.isLight) 0x55 else if (isLiquid) 0x38 else 0x22
+        val rimAlphaTop = if (spec.isLight) 0x55 else 0x22
         val specularRim = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(

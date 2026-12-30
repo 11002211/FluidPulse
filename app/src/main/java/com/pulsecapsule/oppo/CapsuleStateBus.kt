@@ -69,8 +69,6 @@ object CapsuleStateBus {
 
     @Volatile var timerEndAt: Long = 0L
     @Volatile var isMainActivityForeground: Boolean = false
-    @Volatile var tourActive: Boolean = false
-    @Volatile var tourStatusText: String = ""
 
     fun addListener(l: Listener) {
         if (!listeners.contains(l)) listeners.add(l)

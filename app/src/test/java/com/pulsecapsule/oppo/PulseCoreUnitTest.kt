@@ -182,4 +182,65 @@ class PulseCoreUnitTest {
         assertTrue(balanced.expandDurationMs > balanced.revealDurationMs)
         assertTrue(dynamic.expandDurationMs > dynamic.revealDurationMs)
     }
+
+    @Test
+    fun `v5_3 MotionGenerationTracker rejects stale callbacks after rapid open-close`() {
+        val tracker = MotionGenerationTracker()
+        val viewKey = 42
+        val openTok = tracker.nextToken(viewKey)
+        assertTrue(tracker.isCurrent(viewKey, openTok))
+
+        // Rapid close invalidates previous open token
+        val closeTok = tracker.nextToken(viewKey)
+        assertFalse(tracker.isCurrent(viewKey, openTok))
+        assertTrue(tracker.isCurrent(viewKey, closeTok))
+
+        // Rapid reopen invalidates close token
+        val reopenTok = tracker.nextToken(viewKey)
+        assertFalse(tracker.isCurrent(viewKey, closeTok))
+        assertTrue(tracker.isCurrent(viewKey, reopenTok))
+
+        tracker.invalidate(viewKey)
+        assertFalse(tracker.isCurrent(viewKey, reopenTok))
+    }
+
+    @Test
+    fun `v5_3 all four MotionModes map to distinct MorphStyle geometries`() {
+        val styles = MotionMode.values().map {
+            CapsuleMotionEngine.resolveBaseSpec(it).morphStyle
+        }.toSet()
+        assertEquals(4, styles.size)
+        assertEquals(MorphStyle.SOFT_EXPAND, CapsuleMotionEngine.resolveBaseSpec(MotionMode.BALANCED).morphStyle)
+        assertEquals(MorphStyle.ORGANIC_CLIP, CapsuleMotionEngine.resolveBaseSpec(MotionMode.FLUID).morphStyle)
+        assertEquals(MorphStyle.FADE_ONLY, CapsuleMotionEngine.resolveBaseSpec(MotionMode.MINIMAL).morphStyle)
+        assertEquals(MorphStyle.STAGED_MORPH, CapsuleMotionEngine.resolveBaseSpec(MotionMode.DYNAMIC).morphStyle)
+    }
+
+    @Test
+    fun `v5_3 resolveEffectiveSpec forces MINIMAL and FADE_ONLY when reducedMotion is active`() {
+        for (mode in MotionMode.values()) {
+            val spec = CapsuleMotionEngine.resolveEffectiveSpec(
+                mode = mode,
+                reducedMotion = true,
+                enhancedEnabled = true,
+                speedPreset = 1,
+                isTablet = true
+            )
+            assertEquals(MotionMode.MINIMAL, spec.mode)
+            assertEquals(MorphStyle.FADE_ONLY, spec.morphStyle)
+            assertFalse(spec.useSpring)
+            assertFalse(spec.useStagger)
+            assertFalse(spec.useHalo)
+        }
+    }
+
+    @Test
+    fun `v5_3 tablet MotionSpec scales offsets and durations beyond phone defaults`() {
+        val phone = CapsuleMotionEngine.resolveBaseSpec(MotionMode.DYNAMIC, isTablet = false)
+        val tablet = CapsuleMotionEngine.resolveBaseSpec(MotionMode.DYNAMIC, isTablet = true)
+        assertTrue(tablet.isTablet)
+        assertTrue(tablet.expandDurationMs > phone.expandDurationMs)
+        assertTrue(kotlin.math.abs(tablet.expandOffsetDp) > kotlin.math.abs(phone.expandOffsetDp))
+        assertTrue(tablet.dampingRatio >= phone.dampingRatio)
+    }
 }

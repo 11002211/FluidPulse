@@ -14,7 +14,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1.35"
-        android:text="12.12 22:45"
+        android:text="@string/pulse_tv_row_time_text"
         android:textColor="#9CA3AF"
         android:textSize="12sp" />
 
@@ -27,9 +27,9 @@
         android:gravity="center"
         android:paddingTop="3dp"
         android:paddingBottom="3dp"
-        android:text="Deşarj"
+        android:text="@string/pulse_tv_row_status_text"
         android:textColor="#E2E8F0"
-        android:textSize="10sp"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <TextView
@@ -38,7 +38,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="0.8"
         android:gravity="end"
-        android:text="%62"
+        android:text="@string/pulse_tv_row_level_text"
         android:textColor="#F8FAFC"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -49,7 +49,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="0.95"
         android:gravity="end"
-        android:text="31.2°C"
+        android:text="@string/pulse_tv_row_temp_text"
         android:textColor="#CBD5E1"
         android:textSize="12sp" />
 
@@ -59,7 +59,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1.0"
         android:gravity="end"
-        android:text="4.1V"
+        android:text="@string/pulse_tv_row_power_text"
         android:textColor="#9CA3AF"
         android:textSize="12sp" />
 </LinearLayout>
